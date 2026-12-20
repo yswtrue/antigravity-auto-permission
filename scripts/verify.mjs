@@ -306,7 +306,7 @@ async function runTests() {
         "#!/usr/bin/env node",
         "const args = process.argv.slice(2);",
         "if (args[0] === 'models') {",
-        "  process.stdout.write('\\r⠋ Fetching available models...\\r⠙ Fetching available models...\\rgemini-4-hydrogen-low        Gemini Hydrogen (Low)\\nclaude-sonnet-5-5-low         Claude Sonnet 5.5 (Low)\\n');",
+        "  process.stdout.write('\\r⠋ Fetching available models...\\r⠙ Fetching available models...\\rgemini-4-hydrogen-low\\tGemini Hydrogen (Low)\\nclaude-sonnet-5-5-low         Claude Sonnet 5.5 (Low)\\n');",
         "  process.exit(0);",
         "}",
         "if (args.includes('--input-format') && args.includes('stream-json')) {",

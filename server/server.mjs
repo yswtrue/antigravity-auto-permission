@@ -20,6 +20,7 @@ import {
   callReviewerModel,
   evaluateToolCall,
   listAntigravityModels,
+  resolveAgyExecutable,
 } from "../lib/reviewer.mjs";
 import { shouldReviewTool } from "../lib/matcher.mjs";
 import {
@@ -59,7 +60,8 @@ function readUiHtml() {
 
 function resolveAgyBin(cfg) {
   const b = String(cfg?.baseUrl || "").trim();
-  return b && !b.startsWith("http://") && !b.startsWith("https://") ? b : "agy";
+  const raw = b && !b.startsWith("http://") && !b.startsWith("https://") ? b : "agy";
+  return resolveAgyExecutable(raw, process.env);
 }
 
 function maybePrewarmWorker(workerManager, cfg) {
@@ -318,7 +320,8 @@ async function main() {
       _meta: APP_ONLY_META,
     },
     async ({ agyPath } = {}) => {
-      const res = await listAntigravityModels(agyPath || "agy");
+      const bin = resolveAgyExecutable(agyPath || "agy", process.env);
+      const res = await listAntigravityModels(bin);
       return {
         content: [{ type: "text", text: res.ok ? "ok" : "fallback" }],
         structuredContent: res,

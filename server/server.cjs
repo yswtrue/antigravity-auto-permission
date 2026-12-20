@@ -3257,8 +3257,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path5) {
-      let input = path5;
+    function removeDotSegments(path6) {
+      let input = path6;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3332,11 +3332,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path5) {
-      if (path5 === "" || path5[0] === "/") {
-        return removeDotSegments(path5);
+    function removeDotSegmentsRelative(path6) {
+      if (path6 === "" || path6[0] === "/") {
+        return removeDotSegments(path6);
       }
-      const segments = path5.split("/");
+      const segments = path6.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3699,8 +3699,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
+        const path6 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7252,7 +7252,7 @@ var require_dist = __commonJS({
 
 // server/server.mjs
 var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_url = require("node:url");
 
 // node_modules/zod/v3/external.js
@@ -7733,8 +7733,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path5, errorMaps, issueData } = params;
-  const fullPath = [...path5, ...issueData.path || []];
+  const { data, path: path6, errorMaps, issueData } = params;
+  const fullPath = [...path6, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -7850,11 +7850,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path5, key) {
+  constructor(parent, value, path6, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path5;
+    this._path = path6;
     this._key = key;
   }
   get path() {
@@ -11492,10 +11492,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path5) {
-  if (!path5)
+function getElementAtPath(obj, path6) {
+  if (!path6)
     return obj;
-  return path5.reduce((acc, key) => acc?.[key], obj);
+  return path6.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11815,11 +11815,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path5, issues) {
+function prefixIssues(path6, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path5);
+    iss.path.unshift(path6);
     return iss;
   });
 }
@@ -15232,11 +15232,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path5) {
-  if (path5.length === 0) {
+function getDotPath(path6) {
+  if (path6.length === 0) {
     return "object root";
   }
-  return path5.reduce((acc, seg, index) => {
+  return path6.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -22010,6 +22010,8 @@ function getReviewCacheStats(dataDir, now = Date.now()) {
 // lib/reviewer.mjs
 var import_node_child_process2 = require("node:child_process");
 var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_os2 = __toESM(require("node:os"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 var import_node_util = require("node:util");
 
 // lib/matcher.mjs
@@ -22921,6 +22923,44 @@ var FALLBACK_ANTIGRAVITY_MODELS = [
   { id: "gemini-4-neon-low", label: "Gemini Neon (Low)" },
   { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)" }
 ];
+function resolveAgyExecutable(requestedBin = "agy", env = process.env) {
+  const raw = String(requestedBin || "").trim() || "agy";
+  if (raw.includes(import_node_path4.default.sep) || raw.includes("/")) {
+    return raw;
+  }
+  const exeName = process.platform === "win32" && !raw.endsWith(".exe") ? `${raw}.exe` : raw;
+  const searchDirs = [];
+  if (env.PATH) {
+    searchDirs.push(...env.PATH.split(import_node_path4.default.delimiter).filter(Boolean));
+  }
+  const home = import_node_os2.default.homedir();
+  const user = (() => {
+    try {
+      return import_node_os2.default.userInfo().username;
+    } catch {
+      return env.USER || "";
+    }
+  })();
+  searchDirs.push(
+    import_node_path4.default.join(home, ".gemini", "antigravity", "bin"),
+    import_node_path4.default.join(home, ".config", "Antigravity", "bin"),
+    ...user ? [import_node_path4.default.join("/etc/profiles/per-user", user, "bin")] : [],
+    import_node_path4.default.join(home, ".nix-profile", "bin"),
+    "/run/current-system/sw/bin",
+    "/usr/local/bin",
+    import_node_path4.default.join(home, ".local", "bin")
+  );
+  for (const dir of searchDirs) {
+    const candidate = import_node_path4.default.join(dir, exeName);
+    try {
+      if (import_node_fs4.default.existsSync(candidate) && import_node_fs4.default.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+    }
+  }
+  return raw;
+}
 function parseAgyModelsOutput(rawText) {
   const text = String(rawText || "");
   const ansiStripped = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
@@ -22930,7 +22970,7 @@ function parseAgyModelsOutput(rawText) {
     const segments = rawLine.split("\r");
     const last = segments[segments.length - 1].trim();
     if (!last || last.startsWith("Fetching available models")) continue;
-    const match = last.match(/^([a-z0-9][a-z0-9._-]+)\s{2,}(.+)$/i);
+    const match = last.match(/^([a-z0-9][a-z0-9._/-]+)\t+(.+)$/i) || last.match(/^([a-z0-9][a-z0-9._/-]+)\s{2,}(.+)$/i);
     if (match) {
       const id = match[1].trim();
       const label = match[2].trim();
@@ -22943,7 +22983,7 @@ function parseAgyModelsOutput(rawText) {
   return models;
 }
 async function listAntigravityModels(agyBin = "agy", env = process.env) {
-  const bin = String(agyBin || "").trim() || "agy";
+  const bin = resolveAgyExecutable(agyBin, env);
   try {
     const { stdout } = await execFileAsync(bin, ["models"], {
       timeout: 15e3,
@@ -23079,7 +23119,8 @@ async function callReviewerModel(config2, payload, env = process.env, options = 
   const userPrompt = buildUserPrompt(payload, config2.customInstructions);
   if (provider === "antigravity") {
     if (!model) throw new Error("Missing Antigravity model ID");
-    const agyBin = baseUrl && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://") ? baseUrl : "agy";
+    const rawBin = baseUrl && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://") ? baseUrl : "agy";
+    const agyBin = resolveAgyExecutable(rawBin, env);
     const dataDir = options?.dataDir || "";
     const useWarm = config2.performance?.persistentAgyWorker !== false && dataDir;
     if (useWarm) {
@@ -23434,16 +23475,17 @@ function getServerDir() {
   if (typeof __dirname !== "undefined") {
     return __dirname;
   }
-  return import_node_path4.default.dirname((0, import_node_url.fileURLToPath)(import_meta.url));
+  return import_node_path5.default.dirname((0, import_node_url.fileURLToPath)(import_meta.url));
 }
 function readUiHtml() {
   const override = (process.env.GUARD_APP_HTML || "").trim();
-  const htmlPath = override || import_node_path4.default.join(getServerDir(), "ui.html");
+  const htmlPath = override || import_node_path5.default.join(getServerDir(), "ui.html");
   return import_node_fs5.default.readFileSync(htmlPath, "utf8");
 }
 function resolveAgyBin(cfg) {
   const b = String(cfg?.baseUrl || "").trim();
-  return b && !b.startsWith("http://") && !b.startsWith("https://") ? b : "agy";
+  const raw = b && !b.startsWith("http://") && !b.startsWith("https://") ? b : "agy";
+  return resolveAgyExecutable(raw, process.env);
 }
 function maybePrewarmWorker(workerManager, cfg) {
   if (cfg?.enabled && cfg?.provider === "antigravity" && cfg?.model && cfg?.performance?.persistentAgyWorker !== false && cfg?.performance?.prewarmAgyWorker !== false) {
@@ -23653,7 +23695,8 @@ async function main() {
       _meta: APP_ONLY_META
     },
     async ({ agyPath } = {}) => {
-      const res = await listAntigravityModels(agyPath || "agy");
+      const bin = resolveAgyExecutable(agyPath || "agy", process.env);
+      const res = await listAntigravityModels(bin);
       return {
         content: [{ type: "text", text: res.ok ? "ok" : "fallback" }],
         structuredContent: res
