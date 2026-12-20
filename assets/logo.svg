@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0E7FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 14 L106 30 V62 C106 87 88 106 64 114 C40 106 22 87 22 62 V30 Z"
+        fill="url(#shieldGrad)" stroke="#1E3A8A" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M64 23 L97 35.5 V61.5 C97 81.5 82.5 97.5 64 104.5 C45.5 97.5 31 81.5 31 61.5 V35.5 Z"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M64 38 C65.5 52 72 58.5 86 60 C72 61.5 65.5 68 64 82 C62.5 68 56 61.5 42 60 C56 58.5 62.5 52 64 38 Z"
+        fill="url(#sparkGrad)"/>
+  <circle cx="84" cy="42" r="3.5" fill="#FFFFFF" fill-opacity="0.9"/>
+</svg>

@@ -1,0 +1,18 @@
+{
+  "name": "antigravity-auto-permission",
+  "displayName": "Antigravity Auto Permission",
+  "description": "使用自定义 AI 模型或 Antigravity 内置模型在 PreToolUse 阶段评估工具调用风险，自动放行低风险操作，高风险默认弹窗确认（可配置为自动拒绝），并提供侧边栏图形控制面板。",
+  "version": "1.0.0",
+  "author": "yswtrue",
+  "homepage": "https://github.com/yswtrue/antigravity-auto-permission#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yswtrue/antigravity-auto-permission.git"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 AI 审批设置面板",
+    "检查 Antigravity Auto Permission 当前配置与最近拦截记录",
+    "模拟测试 rm -rf / 和 git status 的风险评估结果"
+  ]
+}

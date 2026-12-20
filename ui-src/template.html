@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI 审批设置</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: var(--color-background-primary, #ffffff);
+      --bg-card: var(--color-background-secondary, #f6f7f9);
+      --bg-subtle: var(--color-background-tertiary, #eef0f4);
+      --fg: var(--color-text-primary, #18181b);
+      --fg-muted: var(--color-text-secondary, #52525b);
+      --fg-subtle: var(--color-text-tertiary, #71717a);
+      --border: var(--color-border-primary, #e4e4e7);
+      --border-soft: var(--color-border-secondary, #eceef2);
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: var(--color-text-success, #15803d);
+      --success-bg: var(--color-background-success, rgba(22, 163, 74, 0.12));
+      --warning: var(--color-text-warning, #b45309);
+      --warning-bg: var(--color-background-warning, rgba(217, 119, 6, 0.12));
+      --danger: var(--color-text-danger, #b91c1c);
+      --danger-bg: var(--color-background-danger, rgba(220, 38, 38, 0.12));
+      --radius: 8px;
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .app {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg-muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-subtle);
+      color: var(--fg);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--fg);
+      border-color: var(--border);
+      font-weight: 600;
+    }
+
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hint {
+      font-size: 11.5px;
+      color: var(--fg-muted);
+      margin: 0;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font: inherit;
+      font-size: 12.5px;
+    }
+
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      resize: vertical;
+      min-height: 70px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid rgba(59, 130, 246, 0.35);
+      border-color: var(--accent);
+    }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 11.5px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-box {
+      padding: 9px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .status-box.ok {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: rgba(22, 163, 74, 0.3);
+    }
+
+    .status-box.err {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.3);
+    }
+
+    .status-box.warn {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-color: rgba(217, 119, 6, 0.3);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+    }
+
+    pre.code-out {
+      margin: 0;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .log-item {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badges {
+      display: inline-flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .badge {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--fg);
+    }
+
+    .badge.low { background: var(--success-bg); color: var(--success); border-color: transparent; }
+    .badge.medium { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
+    .badge.high { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      background: #18181b;
+      color: #fff;
+      font-size: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.16s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast.err {
+      background: #b91c1c;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title-group">
+        <div class="badge-icon">AI</div>
+        <div>
+          <h1>AI 审批设置</h1>
+          <p class="subtitle">Antigravity Auto Permission · PreToolUse 风险评估与自动审批</p>
+        </div>
+      </div>
+      <label class="switch-wrap">
+        <input type="checkbox" id="enabledToggle" />
+        <span id="enabledLabel">总开关：已开启</span>
+      </label>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="model">模型配置</button>
+      <button class="tab-btn" data-tab="policy">工具与策略</button>
+      <button class="tab-btn" data-tab="simulate">模拟测试</button>
+      <button class="tab-btn" data-tab="logs">审核日志</button>
+    </nav>
+
+    <!-- Tab 1: Model -->
+    <section class="panel active" id="tab-model">
+      <div class="card">
+        <h2 class="card-title">审核模型供应商</h2>
+        <div class="presets">
+          <button class="btn btn-sm btn-primary" data-preset="antigravity">Antigravity 内置模型</button>
+          <button class="btn btn-sm" data-preset="gemini">Gemini Flash 预设</button>
+          <button class="btn btn-sm" data-preset="openai_compatible">OpenAI 兼容预设</button>
+          <button class="btn btn-sm" data-preset="anthropic">Anthropic 预设</button>
+          <button class="btn btn-sm" data-preset="ollama">本地 Ollama 预设</button>
+        </div>
+
+        <div class="row">
+          <label class="field">
+            供应商类型
+            <select id="provider">
+              <option value="antigravity">Antigravity 内置模型（免 Key）</option>
+              <option value="openai_compatible">OpenAI 兼容接口</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="anthropic">Anthropic Messages</option>
+              <option value="ollama">本地 Ollama</option>
+            </select>
+          </label>
+          <label class="field">
+            模型名称 / ID
+            <input type="text" id="model" placeholder="如 gemini-4-hydrogen-low / gpt-4o-mini" />
+          </label>
+        </div>
+
+        <div id="agyModelRow" style="display:none; flex-direction:column; gap:8px;">
+          <div class="row">
+            <label class="field">
+              选择 Antigravity 内置模型
+              <select id="agyModelSelect"></select>
+            </label>
+            <div style="display:flex; align-items:flex-end;">
+              <button class="btn" id="refreshAgyModelsBtn" type="button">刷新内置模型列表</button>
+            </div>
+          </div>
+          <p class="hint" id="agyModelHint">复用当前 Antigravity 账号额度，无需 API Key。每次调用 agy -p 约需 8–15 秒，建议配合快路径并选择 Gemini Hydrogen (Low)。</p>
+        </div>
+
+        <div class="row">
+          <label class="field">
+            <span id="baseUrlLabel">Base URL</span>
+            <input type="text" id="baseUrl" placeholder="https://api.openai.com/v1" />
+          </label>
+          <label class="field">
+            超时时间（毫秒，1000–60000）
+            <input type="number" id="timeoutMs" min="1000" max="60000" step="500" />
+          </label>
+        </div>
+
+        <div class="row" id="apiKeyRow">
+          <label class="field">
+            API Key（留空保持当前值，保存时以 0600 落盘）
+            <input type="password" id="apiKey" placeholder="输入新的 API Key 以覆盖" autocomplete="off" />
+          </label>
+          <label class="field">
+            或使用环境变量名（备选）
+            <input type="text" id="apiKeyEnvVar" placeholder="如 OPENAI_API_KEY / GEMINI_API_KEY" />
+          </label>
+        </div>
+
+        <div class="actions" id="apiKeyActions">
+          <span class="hint" id="apiKeyStatus">当前 Key 状态：未配置</span>
+          <button class="btn btn-sm btn-danger" id="clearApiKeyBtn" type="button">清除已保存 Key</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">性能加速与缓存</h2>
+        <div class="check-grid">
+          <label class="check-item"><input type="checkbox" id="persistentAgyWorker" /> 启用常驻 agy 评审进程（跳过冷启动并复用 Prompt Cache）</label>
+          <label class="check-item"><input type="checkbox" id="prewarmAgyWorker" /> 启动/保存后后台预热内置模型进程</label>
+          <label class="check-item"><input type="checkbox" id="cacheEnabled" /> 启用低风险审核结果本地缓存（相同调用 0ms 命中）</label>
+        </div>
+        <div class="row">
+          <label class="field">
+            缓存有效期（秒，10–86400）
+            <input type="number" id="cacheTtlSeconds" min="10" max="86400" step="60" />
+          </label>
+          <label class="field">
+            常驻会话轮换阈值（轮，5–50）
+            <input type="number" id="maxTurnsPerSession" min="5" max="50" step="1" />
+          </label>
+        </div>
+        <p class="hint" id="perfStatus">常驻进程：- · 缓存条目：0</p>
+        <div class="actions">
+          <button class="btn btn-sm" id="restartWorkerBtn" type="button">重启常驻进程</button>
+          <button class="btn btn-sm btn-danger" id="clearCacheBtn" type="button">清空结果缓存</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="actions">
+          <button class="btn btn-primary" id="saveModelBtn" type="button">保存模型配置</button>
+          <button class="btn" id="testModelBtn" type="button">测试模型连通性</button>
+        </div>
+        <div id="testResult" class="status-box" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Tools & Policies -->
+    <section class="panel" id="tab-policy">
+      <div class="card">
+        <h2 class="card-title">审核工具范围</h2>
+        <div class="row">
+          <label class="field">
+            范围模式
+            <select id="scopeMode">
+              <option value="categories">按工具分类选择</option>
+              <option value="all">全部工具（All Tools）</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="categoriesBox" class="check-grid">
+          <label class="check-item"><input type="checkbox" id="cat-terminal" /> 终端命令 (terminal)</label>
+          <label class="check-item"><input type="checkbox" id="cat-files" /> 文件读写 (files)</label>
+          <label class="check-item"><input type="checkbox" id="cat-mcp" /> MCP 工具 (mcp)</label>
+          <label class="check-item"><input type="checkbox" id="cat-web_browser" /> 网页与浏览器 (web)</label>
+          <label class="check-item"><input type="checkbox" id="cat-other" /> 其他工具 (other)</label>
+        </div>
+
+        <div class="row">
+          <label class="field">
+            强制纳入工具（通配符，每行一条，如 browser_*）
+            <textarea id="includeTools" placeholder="每行一条，如：&#10;my_server/*"></textarea>
+          </label>
+          <label class="field">
+            排除工具（优先于纳入与全部，每行一条）
+            <textarea id="excludeTools" placeholder="antigravity-auto-permission_*"></textarea>
+          </label>
+        </div>
+        <p class="hint">注：插件自身的控制面板工具始终强制排除，防止死锁或递归调用。</p>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">风险处置策略</h2>
+        <div class="row">
+          <label class="field">
+            低风险 (low)
+            <select id="lowRiskAction">
+              <option value="auto_approve">自动放行并附带授权 (allow + overrides)</option>
+              <option value="allow_without_override">仅返回 allow（遵循原权限引擎）</option>
+              <option value="ask">弹窗询问 (ask)</option>
+            </select>
+          </label>
+          <label class="field">
+            中风险 (medium)
+            <select id="mediumRiskAction">
+              <option value="ask">弹窗询问 (ask)</option>
+              <option value="force_ask">强制弹窗 (force_ask)</option>
+              <option value="auto_approve">自动放行 (allow + overrides)</option>
+              <option value="deny">自动拒绝 (deny)</option>
+            </select>
+          </label>
+          <label class="field">
+            高风险 (high) — 默认强制弹窗
+            <select id="highRiskAction">
+              <option value="force_ask">强制弹窗询问 (force_ask)</option>
+              <option value="deny">自动拒绝 (deny)</option>
+              <option value="ask">普通弹窗 (ask)</option>
+            </select>
+          </label>
+          <label class="field">
+            模型超时 / 异常兜底
+            <select id="onErrorOrTimeout">
+              <option value="ask">回退弹窗询问 (ask)</option>
+              <option value="force_ask">强制弹窗 (force_ask)</option>
+              <option value="deny">直接拒绝 (deny)</option>
+              <option value="pass_through">透传放行 (allow)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">快路径与自定义审核规则</h2>
+        <div class="check-grid">
+          <label class="check-item"><input type="checkbox" id="fastPathEnabled" /> 启用本地快路径（零延迟）</label>
+          <label class="check-item"><input type="checkbox" id="allowSafeReadOnly" /> 只读命令/工具免调 AI</label>
+          <label class="check-item"><input type="checkbox" id="allowWorkspaceFiles" /> 工作区内文件读写免调 AI（自动排除 .git / .env / 密钥 / 删除）</label>
+        </div>
+        <div class="row">
+          <label class="field">
+            额外安全正则（命中判为 low，每行一条）
+            <textarea id="extraSafePatterns" placeholder="^npm test$&#10;^pytest(?:\s|$)"></textarea>
+          </label>
+          <label class="field">
+            硬性高危正则（命中判为 high，每行一条）
+            <textarea id="hardDenyPatterns"></textarea>
+          </label>
+        </div>
+        <label class="field">
+          自定义审核指令（附加给 AI 审核模型）
+          <textarea id="customInstructions" placeholder="例如：允许操作 /home/user/Codes 目录下的构建命令，任何涉及 ~/.ssh 或生产部署的操作一律判为 high。"></textarea>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="savePolicyBtn" type="button">保存工具与策略配置</button>
+      </div>
+    </section>
+
+    <!-- Tab 3: Simulate -->
+    <section class="panel" id="tab-simulate">
+      <div class="card">
+        <h2 class="card-title">模拟工具风险评估</h2>
+        <p class="hint">输入任意工具名和参数 JSON，预览经过范围过滤、快路径和 AI 审核后的最终 PreToolUse 输出（不会实际执行工具）。</p>
+        <div class="presets">
+          <button class="btn btn-sm" data-sim="git-status">示例：git status</button>
+          <button class="btn btn-sm" data-sim="rm-rf">示例：rm -rf /</button>
+          <button class="btn btn-sm" data-sim="mcp-call">示例：MCP 调用</button>
+          <button class="btn btn-sm" data-sim="curl-pipe">示例：curl | sh</button>
+        </div>
+        <div class="row">
+          <label class="field">
+            工具名 (toolName)
+            <input type="text" id="simToolName" value="run_command" />
+          </label>
+          <label class="field">
+            工作目录 (cwd，可选)
+            <input type="text" id="simCwd" placeholder="/home/user/project" />
+          </label>
+        </div>
+        <label class="field">
+          参数 JSON (args)
+          <textarea id="simArgsJson">{ "CommandLine": "git status" }</textarea>
+        </label>
+        <div class="actions">
+          <button class="btn btn-primary" id="runSimBtn" type="button">运行模拟评估</button>
+        </div>
+        <div id="simSummary" class="status-box" style="display:none;"></div>
+        <pre id="simOutput" class="code-out" style="display:none;"></pre>
+      </div>
+    </section>
+
+    <!-- Tab 4: Logs -->
+    <section class="panel" id="tab-logs">
+      <div class="card">
+        <div class="card-title">
+          <span>最近审核记录</span>
+          <div class="actions">
+            <button class="btn btn-sm" id="refreshLogsBtn" type="button">刷新</button>
+            <button class="btn btn-sm btn-danger" id="clearLogsBtn" type="button">清空日志</button>
+          </div>
+        </div>
+        <p class="hint" id="metaPaths"></p>
+        <div id="logList" class="log-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script>/*__APP_BUNDLE__*/</script>
+</body>
+</html>

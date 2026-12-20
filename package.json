@@ -1,0 +1,54 @@
+{
+  "name": "antigravity-auto-permission",
+  "version": "1.0.0",
+  "description": "Antigravity plugin: AI-powered PreToolUse permission guard with native MCP App control panel",
+  "type": "module",
+  "license": "MIT",
+  "author": "yswtrue",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yswtrue/antigravity-auto-permission.git"
+  },
+  "homepage": "https://github.com/yswtrue/antigravity-auto-permission#readme",
+  "bugs": {
+    "url": "https://github.com/yswtrue/antigravity-auto-permission/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "plugin",
+    "mcp",
+    "mcp-app",
+    "hooks",
+    "ai",
+    "permission",
+    "security"
+  ],
+  "bin": {
+    "antigravity-auto-permission": "./bin/cli.mjs"
+  },
+  "files": [
+    "plugin.json",
+    "hooks.json",
+    "mcp_config.json",
+    "assets/",
+    "bin/",
+    "hooks/",
+    "lib/",
+    "server/server.cjs",
+    "server/ui.html",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "test": "node ./scripts/verify.mjs",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^0.4.0",
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "esbuild": "^0.25.0",
+    "zod": "^3.25.0"
+  }
+}
