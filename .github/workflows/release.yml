@@ -44,16 +44,11 @@ jobs:
           files: "*.tgz"
 
       - name: Publish to npm
-        if: env.HAS_NPM_TOKEN == 'true'
         env:
-          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
-
-      - name: Skip npm publish notice
-        if: env.HAS_NPM_TOKEN != 'true'
-        env:
-          HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
         run: |
-          echo "Notice: NPM_TOKEN secret is not configured yet."
-          echo "Add NPM_TOKEN in GitHub Settings -> Secrets and variables -> Actions to enable automatic npm publishing."
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::NPM_TOKEN secret is not configured."
+            exit 1
+          fi
+          npm publish --provenance --access public
