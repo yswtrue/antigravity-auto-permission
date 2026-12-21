@@ -7,7 +7,7 @@
   "author": "yswtrue",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yswtrue/antigravity-auto-permission.git"
+    "url": "git+https://github.com/yswtrue/antigravity-auto-permission.git"
   },
   "homepage": "https://github.com/yswtrue/antigravity-auto-permission#readme",
   "bugs": {
@@ -24,7 +24,7 @@
     "security"
   ],
   "bin": {
-    "antigravity-auto-permission": "./bin/cli.mjs"
+    "antigravity-auto-permission": "bin/cli.mjs"
   },
   "files": [
     "plugin.json",

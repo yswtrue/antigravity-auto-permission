@@ -124,15 +124,21 @@ agy plugin uninstall antigravity-auto-permission && agy plugin install .
 
 仓库已内置两个工作流：
 * [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 `push` / `pull_request` 到 `main` 时自动执行 `npm ci` → `npm run build` → `npm test` → `npm pack --dry-run`。
-* [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送版本标签 `v*` 时自动打包 `*.tgz`、创建 GitHub Release 并附带产物，若配置了 `NPM_TOKEN` Secret 则自动执行 `npm publish --provenance --access public`（打包产物零运行时依赖，不包含 `node_modules/`）。
+* [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送版本标签 `v*` 时自动打包 `*.tgz`、创建 GitHub Release 并附带产物，然后通过 **npm Trusted Publishing (OIDC)** 免 Token 执行 `npm publish --provenance --access public`（打包产物零运行时依赖，不包含 `node_modules/`）。
 
-### 首次开启 npm 自动发布
-1. 在 [npmjs.com](https://www.npmjs.com/) 生成一个具有发布权限的 **Granular Access Token**（或 Classic Automation Token）。
-2. 打开仓库 **Settings → Secrets and variables → Actions → New repository secret**，新建名为 `NPM_TOKEN` 的 Secret。
-3. 推送版本标签即可触发自动发布：
+### 首次开启 npm Trusted Publishing (OIDC)
+1. **首次引导发布（仅一次）**：由于 npm 要求包先存在才能绑定 Trusted Publisher，先在本机执行：
    ```bash
-   npm version patch   # 或 minor / major（或首次直接打 v1.0.0）
-   git tag v1.0.0
+   npm login
+   npm publish --access public
+   ```
+2. **绑定 Trusted Publisher**：打开 [npmjs.com](https://www.npmjs.com/) 对应包页面 → **Settings → Trusted Publisher → GitHub Actions**，填入：
+   * **Organization or user**：`yswtrue`
+   * **Repository**：`antigravity-auto-permission`
+   * **Workflow filename**：`release.yml`
+3. **后续全自动发布**：可删除 GitHub 仓库里不再需要的 `NPM_TOKEN` Secret，以后每次发版只需：
+   ```bash
+   npm version patch   # 或 minor / major
    git push origin main --tags
    ```
 
