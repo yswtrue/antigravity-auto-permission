@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -49,7 +48,7 @@ function getServerDir() {
   if (typeof __dirname !== "undefined") {
     return __dirname;
   }
-  return path.dirname(fileURLToPath(import.meta.url));
+  return path.dirname(path.resolve(process.argv[1] || "."));
 }
 
 function readUiHtml() {

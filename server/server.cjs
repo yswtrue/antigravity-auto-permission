@@ -7253,7 +7253,6 @@ var require_dist = __commonJS({
 // server/server.mjs
 var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
-var import_node_url = require("node:url");
 
 // node_modules/zod/v3/external.js
 var external_exports = {};
@@ -23456,7 +23455,6 @@ async function evaluateToolCall(config2, { toolName, args, cwd, workspacePaths, 
 }
 
 // server/server.mjs
-var import_meta = {};
 var APP_URI = "ui://antigravity-auto-permission/control-panel.html";
 var APP_MIME = "text/html;profile=mcp-app";
 var PANE_META = {
@@ -23475,7 +23473,7 @@ function getServerDir() {
   if (typeof __dirname !== "undefined") {
     return __dirname;
   }
-  return import_node_path5.default.dirname((0, import_node_url.fileURLToPath)(import_meta.url));
+  return import_node_path5.default.dirname(import_node_path5.default.resolve(process.argv[1] || "."));
 }
 function readUiHtml() {
   const override = (process.env.GUARD_APP_HTML || "").trim();
