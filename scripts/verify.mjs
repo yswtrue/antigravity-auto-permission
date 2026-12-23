@@ -201,6 +201,34 @@ async function runTests() {
     assert.deepEqual(r2.json.permissionOverrides, ["command(git status)"]);
     passed.push("fast-path safe read-only command");
 
+    // 2b. Fast-path pure UI/meta bookkeeping tools even when categories.other is enabled
+    const dMeta = path.join(tmpDir, "meta-fast");
+    writeConfig(dMeta, {
+      enabled: true,
+      provider: "openai_compatible",
+      baseUrl: baseUrlOpenAI,
+      apiKey: "sk-test-secret-1234567890",
+      model: "gpt-4o-mini",
+      timeoutMs: 1200,
+      toolScope: {
+        mode: "categories",
+        categories: { terminal: true, files: true, mcp: true, web_browser: true, other: true },
+        includeTools: [],
+        excludeTools: ["antigravity-auto-permission_*"],
+      },
+    });
+    for (const metaTool of [
+      { name: "update_focus", args: { focus: "Testing" } },
+      { name: "update_steps", args: { steps: [{ title: "Step 1", status: "in_progress" }] } },
+    ]) {
+      const rm = await runHook({ toolCall: metaTool, cwd: tmpDir }, { PLUGIN_DATA: dMeta });
+      assert.equal(rm.json.decision, "allow");
+      const lines = fs.readFileSync(path.join(dMeta, "audit.jsonl"), "utf8").trim().split("\n");
+      const last = JSON.parse(lines[lines.length - 1]);
+      assert.equal(last.source, "fast_path_safe");
+    }
+    passed.push("fast-path UI bookkeeping tools (update_focus/update_steps)");
+
     // 3. Hard-deny regex -> default highRiskAction force_ask
     const r3 = await runHook(
       { toolCall: { name: "run_command", args: { CommandLine: "rm -rf /" } }, cwd: tmpDir },
