@@ -79,6 +79,8 @@ let app = null;
 let currentState = null;
 let agyModelsLoaded = false;
 let agyModelsCache = [...FALLBACK_AGY_MODELS];
+let latestUpdateInfo = null;
+let updateCheckTriggered = false;
 
 function showToast(msg, isError = false) {
   const el = $("toast");
@@ -204,7 +206,21 @@ async function loadAntigravityModels(notify = true) {
 
 function renderLogs(logs = []) {
   const container = $("logList");
+  const latestAskBox = $("latestAskBox");
   container.innerHTML = "";
+  if (latestAskBox) {
+    const latestAsk = Array.isArray(logs)
+      ? logs.find((e) => e && (e.decision === "ask" || e.decision === "force_ask" || e.decision === "deny"))
+      : null;
+    if (latestAsk) {
+      const t = latestAsk.timestamp ? new Date(latestAsk.timestamp).toLocaleTimeString() : "";
+      latestAskBox.style.display = "block";
+      latestAskBox.className = `status-box ${latestAsk.decision === "deny" || latestAsk.risk === "high" ? "err" : "warn"}`;
+      latestAskBox.textContent = `最近一次询问/拦截 [${latestAsk.risk || "?"} · ${latestAsk.decision}] ${latestAsk.toolName || ""} (${t})\n理由：${latestAsk.reason || "(无)"}`;
+    } else {
+      latestAskBox.style.display = "none";
+    }
+  }
   if (!Array.isArray(logs) || logs.length === 0) {
     const empty = document.createElement("div");
     empty.className = "hint";
@@ -332,14 +348,24 @@ function renderState(state) {
   $("persistentAgyWorker").checked = perf.persistentAgyWorker !== false;
   $("prewarmAgyWorker").checked = perf.prewarmAgyWorker !== false;
   $("cacheEnabled").checked = perf.cacheEnabled !== false;
+  $("autoCheckUpdates").checked = perf.autoCheckUpdates !== false;
+  $("desktopNotifyOnAsk").checked = perf.desktopNotifyOnAsk !== false;
   $("cacheTtlSeconds").value = perf.cacheTtlSeconds || 600;
   $("maxTurnsPerSession").value = perf.maxTurnsPerSession || 15;
+  if (state.currentVersion) {
+    $("versionBadge").textContent = `v${state.currentVersion}`;
+  }
   const ws = state.workerStatus || {};
   const cs = state.cacheStats || { count: 0 };
   const workerDesc = ws.state
     ? `${ws.state}${ws.model ? ` (${ws.model}, ${ws.turnsInSession || 0}/${ws.maxTurnsPerSession || 15} 轮)` : ""}`
     : "未运行";
   $("perfStatus").textContent = `常驻进程：${workerDesc} · 有效缓存条目：${cs.count || 0}`;
+
+  if (app && !updateCheckTriggered && perf.autoCheckUpdates !== false) {
+    updateCheckTriggered = true;
+    checkUpdate(false, false).catch(() => {});
+  }
 
   if (state.meta) {
     $("metaPaths").textContent = `配置目录：${state.meta.dataDir}`;
@@ -363,6 +389,8 @@ function collectModelPatch() {
       persistentAgyWorker: $("persistentAgyWorker").checked,
       prewarmAgyWorker: $("prewarmAgyWorker").checked,
       cacheEnabled: $("cacheEnabled").checked,
+      autoCheckUpdates: $("autoCheckUpdates").checked,
+      desktopNotifyOnAsk: $("desktopNotifyOnAsk").checked,
       cacheTtlSeconds: Number.isFinite(ttlVal) ? ttlVal : 600,
       maxTurnsPerSession: Number.isFinite(maxTurnsVal) ? maxTurnsVal : 15,
     },
@@ -423,7 +451,85 @@ async function savePatch(patch, okMsg) {
   }
 }
 
+async function checkUpdate(force = false, notify = true) {
+  const btn = $("checkUpdateBtn");
+  const banner = $("updateBanner");
+  const bannerText = $("updateBannerText");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await callServerTool("guard_check_update", { force });
+    latestUpdateInfo = res;
+    if (res && res.currentVersion) {
+      $("versionBadge").textContent = `v${res.currentVersion}`;
+    }
+    if (res && res.ok && res.hasUpdate && res.latestVersion) {
+      bannerText.textContent = `发现新版本 v${res.latestVersion}（当前 v${res.currentVersion}）`;
+      banner.classList.add("show");
+      if (notify) showToast(`发现新版本 v${res.latestVersion}`);
+    } else if (res && res.ok) {
+      banner.classList.remove("show");
+      if (notify) showToast(`当前已是最新版本 v${res.currentVersion}`);
+    } else if (notify) {
+      showToast(`检查更新失败: ${res?.error || "未知错误"}`, true);
+    }
+  } catch (err) {
+    if (notify) showToast(`检查更新异常: ${err?.message || err}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyPluginUpdate() {
+  const btn = $("applyUpdateBtn");
+  const bannerText = $("updateBannerText");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "更新中...";
+  }
+  bannerText.textContent = "正在从 npm 下载、校验 SHA-512 并安装新版本...";
+  try {
+    const targetVersion = latestUpdateInfo?.latestVersion || "latest";
+    const res = await callServerTool("guard_apply_update", { targetVersion });
+    if (res && res.ok) {
+      $("versionBadge").textContent = `v${res.updatedVersion}`;
+      bannerText.textContent = `已更新至 v${res.updatedVersion}（原 v${res.previousVersion}），请关闭并重开本面板加载新版本`;
+      if (btn) btn.style.display = "none";
+      showToast(`更新成功：v${res.updatedVersion}`);
+    } else {
+      bannerText.textContent = `更新失败：${res?.error || "未知错误"}`;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "重试更新";
+      }
+      showToast(`更新失败: ${res?.error || "未知错误"}`, true);
+    }
+  } catch (err) {
+    bannerText.textContent = `更新异常：${err?.message || err}`;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "重试更新";
+    }
+    showToast(`更新异常: ${err?.message || err}`, true);
+  }
+}
+
 function bindUiEvents() {
+  $("checkUpdateBtn").addEventListener("click", () => {
+    checkUpdate(true, true);
+  });
+
+  $("applyUpdateBtn").addEventListener("click", () => {
+    applyPluginUpdate();
+  });
+
+  $("openReleaseBtn").addEventListener("click", () => {
+    const url =
+      latestUpdateInfo?.releaseUrl ||
+      "https://github.com/yswtrue/antigravity-auto-permission/releases";
+    if (app && typeof app.openLink === "function") {
+      app.openLink({ url }).catch(() => {});
+    }
+  });
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       switchTab(btn.dataset.tab);

@@ -1,19 +1,69 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const hookScript = process.env.VERIFY_HOOK_PATH || path.join(rootDir, "hooks", "pre-tool-use.mjs");
+const sessionStartScript =
+  process.env.VERIFY_SESSION_START_PATH ||
+  path.join(path.dirname(hookScript), "session-start.mjs");
 const serverScript = process.env.VERIFY_SERVER_PATH || path.join(rootDir, "server", "server.cjs");
+const updaterModulePath = path.join(path.dirname(path.dirname(hookScript)), "lib", "updater.mjs");
+const notifyModulePath = path.join(path.dirname(path.dirname(hookScript)), "lib", "notify.mjs");
 
-function startMockServer() {
+function startMockServer(registryFixtures = null) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
+      if (registryFixtures && req.method === "GET") {
+        if (req.url === "/antigravity-auto-permission/latest" || req.url === "/antigravity-auto-permission/9.9.9") {
+          registryFixtures.metaHits += 1;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              name: "antigravity-auto-permission",
+              version: "9.9.9",
+              dist: {
+                tarball: `http://127.0.0.1:${server.address().port}/pkg-9.9.9.tgz`,
+                integrity: registryFixtures.integrity,
+                shasum: registryFixtures.shasum,
+              },
+            })
+          );
+          return;
+        }
+        if (req.url === "/antigravity-auto-permission/tampered") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              name: "antigravity-auto-permission",
+              version: "9.9.9",
+              dist: {
+                tarball: `http://127.0.0.1:${server.address().port}/tampered.tgz`,
+                integrity: registryFixtures.integrity,
+                shasum: registryFixtures.shasum,
+              },
+            })
+          );
+          return;
+        }
+        if (req.url === "/pkg-9.9.9.tgz") {
+          res.writeHead(200, { "Content-Type": "application/octet-stream" });
+          res.end(registryFixtures.tgzBuf);
+          return;
+        }
+        if (req.url === "/tampered.tgz") {
+          res.writeHead(200, { "Content-Type": "application/octet-stream" });
+          res.end(Buffer.concat([registryFixtures.tgzBuf, Buffer.from("tampered")]));
+          return;
+        }
+      }
+
       const chunks = [];
       req.on("data", (c) => chunks.push(c));
       req.on("end", () => {
@@ -80,9 +130,9 @@ function startMockServer() {
   });
 }
 
-function runHook(payload, env = {}) {
+function runNodeScript(scriptPath, payload, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [hookScript], {
+    const child = spawn(process.execPath, [scriptPath], {
       env: { ...process.env, ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -95,11 +145,20 @@ function runHook(payload, env = {}) {
       try {
         resolve({ code, stderr, raw: stdout, json: JSON.parse(stdout.trim()) });
       } catch (e) {
-        reject(new Error(`Hook stdout not valid JSON (code=${code}): ${stdout} | stderr=${stderr}`));
+        reject(new Error(`Script stdout not valid JSON (code=${code}): ${stdout} | stderr=${stderr}`));
       }
     });
-    child.stdin.write(JSON.stringify(payload));
+    if (payload !== null) {
+      child.stdin.write(JSON.stringify(payload));
+    }
     child.stdin.end();
+  });
+}
+
+function runHook(payload, env = {}) {
+  return runNodeScript(hookScript, payload, {
+    AI_PERMISSION_GUARD_NO_NOTIFY: "1",
+    ...env,
   });
 }
 
@@ -165,9 +224,28 @@ class McpStdioClient {
 
 async function runTests() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-guard-test-"));
-  const { server, port } = await startMockServer();
+  // Build a real mock npm package tarball for updater verification
+  const mockPkgStage = path.join(tmpDir, "pkg-stage");
+  const mockPkgDir = path.join(mockPkgStage, "package");
+  fs.mkdirSync(mockPkgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(mockPkgDir, "plugin.json"),
+    JSON.stringify({ name: "antigravity-auto-permission", version: "9.9.9" })
+  );
+  const mockTgzPath = path.join(tmpDir, "pkg-9.9.9.tgz");
+  execFileSync("tar", ["-czf", mockTgzPath, "-C", mockPkgStage, "package"]);
+  const tgzBuf = fs.readFileSync(mockTgzPath);
+  const registryFixtures = {
+    tgzBuf,
+    integrity: `sha512-${crypto.createHash("sha512").update(tgzBuf).digest("base64")}`,
+    shasum: crypto.createHash("sha1").update(tgzBuf).digest("hex"),
+    metaHits: 0,
+  };
+
+  const { server, port } = await startMockServer(registryFixtures);
   const baseUrlOpenAI = `http://127.0.0.1:${port}/v1`;
   const baseUrlGemini = `http://127.0.0.1:${port}/v1beta`;
+  const mockRegistryUrl = `http://127.0.0.1:${port}`;
   const passed = [];
 
   try {
@@ -332,7 +410,15 @@ async function runTests() {
       mockAgyPath,
       [
         "#!/usr/bin/env node",
+        "const fs = require('node:fs');",
         "const args = process.argv.slice(2);",
+        "if (args[0] === 'plugin' && args[1] === 'uninstall') {",
+        "  process.exit(0);",
+        "}",
+        "if (args[0] === 'plugin' && args[1] === 'install') {",
+        "  if (process.env.MOCK_AGY_INSTALL_LOG) fs.writeFileSync(process.env.MOCK_AGY_INSTALL_LOG, args[2] || '');",
+        "  process.exit(0);",
+        "}",
         "if (args[0] === 'models') {",
         "  process.stdout.write('\\r⠋ Fetching available models...\\r⠙ Fetching available models...\\rgemini-4-hydrogen-low\\tGemini Hydrogen (Low)\\nclaude-sonnet-5-5-low         Claude Sonnet 5.5 (Low)\\n');",
         "  process.exit(0);",
@@ -584,6 +670,8 @@ async function runTests() {
         "guard_clear_logs",
         "guard_clear_cache",
         "guard_restart_worker",
+        "guard_check_update",
+        "guard_apply_update",
       ]) {
         const t = toolsRes.tools.find((x) => x.name === appOnlyName);
         assert.ok(t, `${appOnlyName} must exist`);
@@ -644,7 +732,15 @@ async function runTests() {
         listAgyRes.structuredContent.models.map((m) => m.id),
         ["gemini-4-hydrogen-low", "claude-sonnet-5-5-low"]
       );
-      passed.push("MCP stdio server, UI resource, visibility, model listing, 0600 config & masking");
+
+      const updCheckRes = await client.request("tools/call", {
+        name: "guard_check_update",
+        arguments: { force: true, registryUrl: mockRegistryUrl },
+      });
+      assert.equal(updCheckRes.structuredContent.ok, true);
+      assert.equal(updCheckRes.structuredContent.hasUpdate, true);
+      assert.equal(updCheckRes.structuredContent.latestVersion, "9.9.9");
+      passed.push("MCP stdio server, UI resource, visibility, model listing, update check, 0600 config & masking");
     } finally {
       client.close();
     }
@@ -747,6 +843,99 @@ async function runTests() {
     } finally {
       warmClient.close();
     }
+
+    // 13. Updater semver, SessionStart notice (with 24h cache), and SHA-512 verified applyUpdate
+    const { compareSemver, applyUpdate } = await import(updaterModulePath);
+    assert.equal(compareSemver("1.0.2", "1.0.10"), -1);
+    assert.equal(compareSemver("1.1.0", "1.0.9"), 1);
+    assert.equal(compareSemver("1.1.0", "v1.1.0"), 0);
+    passed.push("compareSemver edge cases");
+
+    const dUpd = path.join(tmpDir, "upd");
+    registryFixtures.metaHits = 0;
+    const ss1 = await runNodeScript(sessionStartScript, {}, {
+      PLUGIN_DATA: dUpd,
+      ANTIGRAVITY_AUTO_PERMISSION_REGISTRY: mockRegistryUrl,
+    });
+    const md1 = ss1.json?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown || "";
+    assert.equal(ss1.json?.injectSteps?.[0]?.systemMessage?.systemMessage, "");
+    assert.ok(md1.includes("v9.9.9"), "SessionStart must surface new version v9.9.9");
+    assert.equal(registryFixtures.metaHits, 1);
+
+    // Second run uses 24h cache -> no extra HTTP request
+    const ss2 = await runNodeScript(sessionStartScript, {}, {
+      PLUGIN_DATA: dUpd,
+      ANTIGRAVITY_AUTO_PERMISSION_REGISTRY: mockRegistryUrl,
+    });
+    assert.ok((ss2.json?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown || "").includes("v9.9.9"));
+    assert.equal(registryFixtures.metaHits, 1);
+
+    // Disabled autoCheckUpdates -> {}
+    writeConfig(dUpd, { enabled: true, performance: { autoCheckUpdates: false } });
+    const ss3 = await runNodeScript(sessionStartScript, {}, {
+      PLUGIN_DATA: dUpd,
+      ANTIGRAVITY_AUTO_PERMISSION_REGISTRY: mockRegistryUrl,
+    });
+    assert.deepEqual(ss3.json, {});
+    passed.push("SessionStart update notice, 24h cache, and autoCheckUpdates toggle");
+
+    // applyUpdate succeeds with valid SHA-512 and rejects tampered tarball
+    const installLog = path.join(tmpDir, "installed-path.txt");
+    const prevInstallLog = process.env.MOCK_AGY_INSTALL_LOG;
+    process.env.MOCK_AGY_INSTALL_LOG = installLog;
+    try {
+      const updOk = await applyUpdate({
+        pluginRoot: path.dirname(path.dirname(hookScript)),
+        dataDir: dUpd,
+        registryUrl: mockRegistryUrl,
+        agyBin: mockAgyPath,
+        targetVersion: "9.9.9",
+      });
+      assert.equal(updOk.ok, true);
+      assert.equal(updOk.updatedVersion, "9.9.9");
+      assert.ok(fs.existsSync(installLog), "mock-agy plugin install must have been called");
+
+      await assert.rejects(
+        () =>
+          applyUpdate({
+            pluginRoot: path.dirname(path.dirname(hookScript)),
+            dataDir: dUpd,
+            registryUrl: mockRegistryUrl,
+            agyBin: mockAgyPath,
+            targetVersion: "tampered",
+          }),
+        /SHA-512/i
+      );
+    } finally {
+      if (prevInstallLog === undefined) delete process.env.MOCK_AGY_INSTALL_LOG;
+      else process.env.MOCK_AGY_INSTALL_LOG = prevInstallLog;
+    }
+    passed.push("applyUpdate SHA-512 verification succeeds and rejects tampered tarball");
+
+    // 14. Desktop notification helper tests
+    const { formatToolLabel, sendDesktopNotification } = await import(notifyModulePath);
+    assert.equal(
+      formatToolLabel("call_mcp_tool", { ServerName: "figma_figma", ToolName: "use_figma" }),
+      "figma_figma/use_figma"
+    );
+    assert.equal(
+      formatToolLabel("run_command", { CommandLine: "npm run build\necho done" }),
+      "npm run build"
+    );
+    assert.deepEqual(
+      sendDesktopNotification(
+        {
+          decision: "ask",
+          risk: "medium",
+          toolName: "call_mcp_tool",
+          args: { ServerName: "figma_figma", ToolName: "use_figma" },
+          reason: "test",
+        },
+        { ...process.env, AI_PERMISSION_GUARD_NO_NOTIFY: "1" }
+      ),
+      { sent: false, backend: "suppressed" }
+    );
+    passed.push("desktop notification formatToolLabel and suppression guard");
 
     console.log(`ALL ${passed.length} TESTS PASSED:`);
     for (const p of passed) console.log(`  ✓ ${p}`);

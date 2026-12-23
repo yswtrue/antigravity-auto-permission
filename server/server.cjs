@@ -3257,8 +3257,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path6) {
-      let input = path6;
+    function removeDotSegments(path7) {
+      let input = path7;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3332,11 +3332,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path6) {
-      if (path6 === "" || path6[0] === "/") {
-        return removeDotSegments(path6);
+    function removeDotSegmentsRelative(path7) {
+      if (path7 === "" || path7[0] === "/") {
+        return removeDotSegments(path7);
       }
-      const segments = path6.split("/");
+      const segments = path7.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3699,8 +3699,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path6 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
+        const path7 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path7 && path7 !== "/" ? path7 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7237,12 +7237,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs6, exportName) {
+    function addFormats(ajv, list, fs7, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs6[f]);
+        ajv.addFormat(f, fs7[f]);
     }
     module2.exports = exports2 = formatsPlugin;
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -7251,8 +7251,8 @@ var require_dist = __commonJS({
 });
 
 // server/server.mjs
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 
 // node_modules/zod/v3/external.js
 var external_exports = {};
@@ -7732,8 +7732,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path6, errorMaps, issueData } = params;
-  const fullPath = [...path6, ...issueData.path || []];
+  const { data, path: path7, errorMaps, issueData } = params;
+  const fullPath = [...path7, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -7849,11 +7849,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path6, key) {
+  constructor(parent, value, path7, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path6;
+    this._path = path7;
     this._key = key;
   }
   get path() {
@@ -11491,10 +11491,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path6) {
-  if (!path6)
+function getElementAtPath(obj, path7) {
+  if (!path7)
     return obj;
-  return path6.reduce((acc, key) => acc?.[key], obj);
+  return path7.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11814,11 +11814,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path6, issues) {
+function prefixIssues(path7, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path6);
+    iss.path.unshift(path7);
     return iss;
   });
 }
@@ -15231,11 +15231,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path6) {
-  if (path6.length === 0) {
+function getDotPath(path7) {
+  if (path7.length === 0) {
     return "object root";
   }
-  return path6.reduce((acc, seg, index) => {
+  return path7.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -21679,7 +21679,9 @@ var DEFAULT_CONFIG = {
     prewarmAgyWorker: true,
     maxTurnsPerSession: 15,
     cacheEnabled: true,
-    cacheTtlSeconds: 600
+    cacheTtlSeconds: 600,
+    autoCheckUpdates: true,
+    desktopNotifyOnAsk: true
   },
   customInstructions: ""
 };
@@ -21788,6 +21790,12 @@ function normalizeConfig(raw) {
         86400,
         Math.max(10, Math.round(raw.performance.cacheTtlSeconds))
       );
+    }
+    if (typeof raw.performance.autoCheckUpdates === "boolean") {
+      out.performance.autoCheckUpdates = raw.performance.autoCheckUpdates;
+    }
+    if (typeof raw.performance.desktopNotifyOnAsk === "boolean") {
+      out.performance.desktopNotifyOnAsk = raw.performance.desktopNotifyOnAsk;
     }
   }
   return out;
@@ -23461,6 +23469,294 @@ async function evaluateToolCall(config2, { toolName, args, cwd, workspacePaths, 
   }
 }
 
+// lib/updater.mjs
+var import_node_child_process3 = require("node:child_process");
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_os3 = __toESM(require("node:os"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_util2 = require("node:util");
+var execFileAsync2 = (0, import_node_util2.promisify)(import_node_child_process3.execFile);
+var PACKAGE_NAME = "antigravity-auto-permission";
+var DEFAULT_REGISTRY = "https://registry.npmjs.org";
+var UPDATE_CACHE_FILENAME = "update-check.json";
+var UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1e3;
+function parseSemver(version2) {
+  const clean = String(version2 || "").trim().replace(/^v/i, "").split("+", 1)[0];
+  const match = clean.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
+  if (!match) return null;
+  return {
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    patch: Number.parseInt(match[3], 10),
+    prerelease: match[4] ? match[4].split(".") : []
+  };
+}
+function compareSemver(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return 0;
+  if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1;
+  if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1;
+  if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1;
+  const aPre = pa.prerelease;
+  const bPre = pb.prerelease;
+  if (aPre.length === 0 && bPre.length === 0) return 0;
+  if (aPre.length === 0) return 1;
+  if (bPre.length === 0) return -1;
+  const len = Math.max(aPre.length, bPre.length);
+  for (let i = 0; i < len; i++) {
+    if (i >= aPre.length) return -1;
+    if (i >= bPre.length) return 1;
+    const ai = aPre[i];
+    const bi = bPre[i];
+    const aNum = /^\d+$/.test(ai);
+    const bNum = /^\d+$/.test(bi);
+    if (aNum && bNum) {
+      const na = Number.parseInt(ai, 10);
+      const nb = Number.parseInt(bi, 10);
+      if (na !== nb) return na > nb ? 1 : -1;
+    } else if (aNum !== bNum) {
+      return aNum ? -1 : 1;
+    } else if (ai !== bi) {
+      return ai > bi ? 1 : -1;
+    }
+  }
+  return 0;
+}
+function getCurrentVersion(pluginRoot) {
+  if (!pluginRoot) return "0.0.0";
+  for (const rel of ["plugin.json", "package.json"]) {
+    try {
+      const parsed = JSON.parse(import_node_fs5.default.readFileSync(import_node_path5.default.join(pluginRoot, rel), "utf8"));
+      if (typeof parsed?.version === "string" && parsed.version.trim()) {
+        return parsed.version.trim();
+      }
+    } catch {
+    }
+  }
+  return "0.0.0";
+}
+function getUpdateCachePath(dataDir) {
+  return import_node_path5.default.join(dataDir, UPDATE_CACHE_FILENAME);
+}
+function readUpdateCache(dataDir) {
+  try {
+    return JSON.parse(import_node_fs5.default.readFileSync(getUpdateCachePath(dataDir), "utf8"));
+  } catch {
+    return null;
+  }
+}
+function writeUpdateCache(dataDir, record2) {
+  try {
+    import_node_fs5.default.mkdirSync(dataDir, { recursive: true, mode: 448 });
+    const cachePath = getUpdateCachePath(dataDir);
+    const tmpPath = `${cachePath}.${process.pid}.${Date.now()}.tmp`;
+    import_node_fs5.default.writeFileSync(tmpPath, JSON.stringify(record2, null, 2) + "\n", {
+      encoding: "utf8",
+      mode: 384
+    });
+    import_node_fs5.default.renameSync(tmpPath, cachePath);
+    try {
+      import_node_fs5.default.chmodSync(cachePath, 384);
+    } catch {
+    }
+  } catch {
+  }
+}
+function stripTrailingSlash2(url) {
+  return String(url || "").trim().replace(/\/+$/, "");
+}
+function buildReleaseUrl(version2) {
+  return `https://github.com/yswtrue/${PACKAGE_NAME}/releases/tag/v${String(version2 || "").replace(/^v/i, "")}`;
+}
+function verifyIntegrity(buffer, { integrity, shasum } = {}) {
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (typeof integrity === "string" && integrity.startsWith("sha512-")) {
+    const expected = integrity.slice("sha512-".length).trim();
+    const actual = import_node_crypto2.default.createHash("sha512").update(buf).digest("base64");
+    if (expected !== actual) {
+      throw new Error(`SHA-512 \u6821\u9A8C\u5931\u8D25 (expected ${expected.slice(0, 12)}..., got ${actual.slice(0, 12)}...)`);
+    }
+    return "sha512";
+  }
+  if (typeof shasum === "string" && shasum.trim()) {
+    const expected = shasum.trim().toLowerCase();
+    const actual = import_node_crypto2.default.createHash("sha1").update(buf).digest("hex").toLowerCase();
+    if (expected !== actual) {
+      throw new Error(`SHA-1 \u6821\u9A8C\u5931\u8D25 (expected ${expected.slice(0, 12)}..., got ${actual.slice(0, 12)}...)`);
+    }
+    return "sha1";
+  }
+  throw new Error("\u7F3A\u5C11 integrity / shasum \u6821\u9A8C\u4FE1\u606F\uFF0C\u5DF2\u4E2D\u6B62\u66F4\u65B0");
+}
+async function fetchPackageMeta(registryUrl, targetVersion = "latest", timeoutMs = 5e3) {
+  const base = stripTrailingSlash2(registryUrl || DEFAULT_REGISTRY);
+  const url = `${base}/${PACKAGE_NAME}/${encodeURIComponent(targetVersion)}`;
+  const resp = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (!resp.ok) {
+    throw new Error(`\u68C0\u67E5\u66F4\u65B0\u5931\u8D25: HTTP ${resp.status}`);
+  }
+  const meta = await resp.json();
+  if (!meta || typeof meta !== "object" || typeof meta.version !== "string") {
+    throw new Error("npm registry \u8FD4\u56DE\u4E86\u65E0\u6548\u7684\u7248\u672C\u5143\u6570\u636E");
+  }
+  return meta;
+}
+async function checkForUpdate({
+  currentVersion,
+  dataDir,
+  force = false,
+  registryUrl = DEFAULT_REGISTRY,
+  timeoutMs = 3e3
+} = {}) {
+  const curr = String(currentVersion || "0.0.0").trim();
+  const reg = stripTrailingSlash2(registryUrl || DEFAULT_REGISTRY);
+  const now = Date.now();
+  if (!force && dataDir) {
+    const cached2 = readUpdateCache(dataDir);
+    if (cached2 && cached2.ok === true && cached2.registryUrl === reg && cached2.currentVersion === curr && typeof cached2.checkedAt === "number" && now - cached2.checkedAt < UPDATE_CHECK_TTL_MS && typeof cached2.latestVersion === "string") {
+      return {
+        ...cached2,
+        hasUpdate: compareSemver(cached2.latestVersion, curr) > 0,
+        cached: true
+      };
+    }
+  }
+  try {
+    const meta = await fetchPackageMeta(reg, "latest", timeoutMs);
+    const latestVersion = meta.version.trim();
+    const hasUpdate = compareSemver(latestVersion, curr) > 0;
+    const dist = meta.dist || {};
+    const record2 = {
+      ok: true,
+      registryUrl: reg,
+      currentVersion: curr,
+      latestVersion,
+      hasUpdate,
+      tarballUrl: typeof dist.tarball === "string" ? dist.tarball : "",
+      integrity: typeof dist.integrity === "string" ? dist.integrity : "",
+      shasum: typeof dist.shasum === "string" ? dist.shasum : "",
+      releaseUrl: buildReleaseUrl(latestVersion),
+      checkedAt: now,
+      cached: false,
+      error: null
+    };
+    if (dataDir) {
+      writeUpdateCache(dataDir, record2);
+    }
+    return record2;
+  } catch (err) {
+    return {
+      ok: false,
+      registryUrl: reg,
+      currentVersion: curr,
+      latestVersion: null,
+      hasUpdate: false,
+      tarballUrl: "",
+      integrity: "",
+      shasum: "",
+      releaseUrl: `https://github.com/yswtrue/${PACKAGE_NAME}/releases`,
+      checkedAt: now,
+      cached: false,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+}
+async function applyUpdate({
+  pluginRoot,
+  dataDir,
+  registryUrl = DEFAULT_REGISTRY,
+  agyBin = "agy",
+  targetVersion = "latest",
+  timeoutMs = 3e4
+} = {}) {
+  const previousVersion = getCurrentVersion(pluginRoot);
+  const reg = stripTrailingSlash2(registryUrl || DEFAULT_REGISTRY);
+  const meta = await fetchPackageMeta(reg, targetVersion, Math.min(timeoutMs, 1e4));
+  const updatedVersion = meta.version.trim();
+  const dist = meta.dist || {};
+  const tarballUrl = typeof dist.tarball === "string" ? dist.tarball.trim() : "";
+  if (!tarballUrl) {
+    throw new Error("npm \u5143\u6570\u636E\u7F3A\u5C11 tarball \u4E0B\u8F7D\u5730\u5740");
+  }
+  const regOrigin = new URL(reg).origin;
+  const tarOrigin = new URL(tarballUrl).origin;
+  if (regOrigin !== tarOrigin) {
+    throw new Error(`\u62D2\u7EDD\u4ECE\u975E\u9884\u671F\u6E90\u4E0B\u8F7D\u66F4\u65B0\u5305: ${tarOrigin} (expected ${regOrigin})`);
+  }
+  const resp = await fetch(tarballUrl, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!resp.ok) {
+    throw new Error(`\u4E0B\u8F7D\u66F4\u65B0\u5305\u5931\u8D25: HTTP ${resp.status}`);
+  }
+  const arrayBuf = await resp.arrayBuffer();
+  const tgzBuf = Buffer.from(arrayBuf);
+  verifyIntegrity(tgzBuf, { integrity: dist.integrity, shasum: dist.shasum });
+  const tmpDir = import_node_fs5.default.mkdtempSync(import_node_path5.default.join(import_node_os3.default.tmpdir(), "agy-auto-perm-update-"));
+  try {
+    const tgzPath = import_node_path5.default.join(tmpDir, "pkg.tgz");
+    import_node_fs5.default.writeFileSync(tgzPath, tgzBuf, { mode: 384 });
+    await execFileAsync2("tar", ["-xzf", tgzPath, "-C", tmpDir], {
+      timeout: 15e3,
+      maxBuffer: 1024 * 1024
+    });
+    const extractedDir = import_node_path5.default.join(tmpDir, "package");
+    const manifestPath = import_node_path5.default.join(extractedDir, "plugin.json");
+    if (!import_node_fs5.default.existsSync(manifestPath)) {
+      throw new Error("\u66F4\u65B0\u5305\u7F3A\u5C11 plugin.json\uFF0C\u5DF2\u4E2D\u6B62\u5B89\u88C5");
+    }
+    const manifest = JSON.parse(import_node_fs5.default.readFileSync(manifestPath, "utf8"));
+    if (manifest?.name !== PACKAGE_NAME) {
+      throw new Error(`\u66F4\u65B0\u5305\u540D\u79F0\u4E0D\u5339\u914D: ${manifest?.name}`);
+    }
+    const bin = resolveAgyExecutable(agyBin, process.env);
+    const execEnv = { ...process.env, AI_PERMISSION_GUARD_INTERNAL: "1" };
+    try {
+      await execFileAsync2(bin, ["plugin", "uninstall", PACKAGE_NAME], {
+        timeout: 2e4,
+        maxBuffer: 1024 * 1024,
+        env: execEnv
+      });
+    } catch {
+    }
+    await execFileAsync2(bin, ["plugin", "install", extractedDir], {
+      timeout: 3e4,
+      maxBuffer: 1024 * 1024,
+      env: execEnv
+    });
+    if (dataDir) {
+      writeUpdateCache(dataDir, {
+        ok: true,
+        registryUrl: reg,
+        currentVersion: updatedVersion,
+        latestVersion: updatedVersion,
+        hasUpdate: false,
+        tarballUrl,
+        integrity: typeof dist.integrity === "string" ? dist.integrity : "",
+        shasum: typeof dist.shasum === "string" ? dist.shasum : "",
+        releaseUrl: buildReleaseUrl(updatedVersion),
+        checkedAt: Date.now(),
+        cached: false,
+        error: null
+      });
+    }
+    return {
+      ok: true,
+      previousVersion,
+      updatedVersion,
+      needsReopen: true
+    };
+  } finally {
+    try {
+      import_node_fs5.default.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+    }
+  }
+}
+
 // server/server.mjs
 var APP_URI = "ui://antigravity-auto-permission/control-panel.html";
 var APP_MIME = "text/html;profile=mcp-app";
@@ -23480,12 +23776,12 @@ function getServerDir() {
   if (typeof __dirname !== "undefined") {
     return __dirname;
   }
-  return import_node_path5.default.dirname(import_node_path5.default.resolve(process.argv[1] || "."));
+  return import_node_path6.default.dirname(import_node_path6.default.resolve(process.argv[1] || "."));
 }
 function readUiHtml() {
   const override = (process.env.GUARD_APP_HTML || "").trim();
-  const htmlPath = override || import_node_path5.default.join(getServerDir(), "ui.html");
-  return import_node_fs5.default.readFileSync(htmlPath, "utf8");
+  const htmlPath = override || import_node_path6.default.join(getServerDir(), "ui.html");
+  return import_node_fs6.default.readFileSync(htmlPath, "utf8");
 }
 function resolveAgyBin(cfg) {
   const b = String(cfg?.baseUrl || "").trim();
@@ -23503,11 +23799,12 @@ function maybePrewarmWorker(workerManager, cfg) {
     });
   }
 }
-function buildState(dataDir, workerManager, logLimit = 50) {
+function buildState(dataDir, workerManager, pluginRoot, logLimit = 50) {
   const config2 = loadConfig(dataDir);
   return {
     config: maskConfig(config2),
     logs: readAuditLogs(dataDir, logLimit),
+    currentVersion: getCurrentVersion(pluginRoot),
     workerStatus: workerManager ? workerManager.getStatus() : null,
     cacheStats: getReviewCacheStats(dataDir),
     meta: {
@@ -23584,11 +23881,14 @@ var CONFIG_PATCH_SCHEMA = {
     prewarmAgyWorker: external_exports.boolean().optional(),
     maxTurnsPerSession: external_exports.number().int().min(5).max(50).optional(),
     cacheEnabled: external_exports.boolean().optional(),
-    cacheTtlSeconds: external_exports.number().int().min(10).max(86400).optional()
+    cacheTtlSeconds: external_exports.number().int().min(10).max(86400).optional(),
+    autoCheckUpdates: external_exports.boolean().optional(),
+    desktopNotifyOnAsk: external_exports.boolean().optional()
   }).optional()
 };
 async function main() {
   const dataDir = resolveDataDir();
+  const pluginRoot = import_node_path6.default.resolve(getServerDir(), "..");
   const initialConfig = loadConfig(dataDir);
   const workerManager = new AgyWorkerManager({
     maxTurnsPerSession: initialConfig.performance?.maxTurnsPerSession || 15
@@ -23606,7 +23906,7 @@ async function main() {
   process.on("exit", cleanup);
   maybePrewarmWorker(workerManager, initialConfig);
   const server = new McpServer(
-    { name: "antigravity-auto-permission-control", version: "1.0.0" },
+    { name: "antigravity-auto-permission-control", version: getCurrentVersion(pluginRoot) },
     { capabilities: { resources: {}, tools: {} } }
   );
   server.registerResource(
@@ -23639,7 +23939,7 @@ async function main() {
       _meta: PANE_META
     },
     async (args = {}) => {
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: summarizeState(state) }],
         structuredContent: {
@@ -23660,7 +23960,7 @@ async function main() {
       _meta: APP_ONLY_META
     },
     async ({ limit = 50 } = {}) => {
-      const state = buildState(dataDir, workerManager, limit);
+      const state = buildState(dataDir, workerManager, pluginRoot, limit);
       return {
         content: [{ type: "text", text: "ok" }],
         structuredContent: state
@@ -23682,7 +23982,7 @@ async function main() {
       } else {
         workerManager.stop();
       }
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "saved" }],
         structuredContent: state
@@ -23848,7 +24148,7 @@ async function main() {
     },
     async () => {
       clearAuditLogs(dataDir);
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "cleared" }],
         structuredContent: state
@@ -23865,7 +24165,7 @@ async function main() {
     },
     async () => {
       clearReviewCache(dataDir);
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "cache cleared" }],
         structuredContent: state
@@ -23892,11 +24192,77 @@ async function main() {
       } else {
         workerManager.stop();
       }
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "restarted" }],
         structuredContent: state
       };
+    }
+  );
+  server.registerTool(
+    "guard_check_update",
+    {
+      title: "\u68C0\u67E5\u63D2\u4EF6\u66F4\u65B0",
+      description: "\u4EC5\u63A7\u5236\u9762\u677F\u5185\u90E8\u8C03\u7528\uFF1A\u68C0\u67E5 npm \u4E0A\u662F\u5426\u6709\u65B0\u7248\u672C\u3002",
+      inputSchema: {
+        force: external_exports.boolean().optional(),
+        registryUrl: external_exports.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async ({ force = false, registryUrl } = {}) => {
+      const currentVersion = getCurrentVersion(pluginRoot);
+      const reg = registryUrl || process.env.ANTIGRAVITY_AUTO_PERMISSION_REGISTRY || DEFAULT_REGISTRY;
+      const res = await checkForUpdate({
+        currentVersion,
+        dataDir,
+        force,
+        registryUrl: reg,
+        timeoutMs: 4e3
+      });
+      return {
+        content: [{ type: "text", text: res.ok ? res.hasUpdate ? "update_available" : "up_to_date" : "error" }],
+        structuredContent: res
+      };
+    }
+  );
+  server.registerTool(
+    "guard_apply_update",
+    {
+      title: "\u66F4\u65B0\u63D2\u4EF6\u5230\u6700\u65B0\u7248",
+      description: "\u4EC5\u63A7\u5236\u9762\u677F\u5185\u90E8\u8C03\u7528\uFF1A\u4ECE npm \u4E0B\u8F7D\u5E76\u6821\u9A8C SHA-512 \u540E\u5B89\u88C5\u66F4\u65B0\u3002",
+      inputSchema: {
+        targetVersion: external_exports.string().optional(),
+        registryUrl: external_exports.string().optional(),
+        agyPath: external_exports.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async ({ targetVersion = "latest", registryUrl, agyPath } = {}) => {
+      const cfg = loadConfig(dataDir);
+      const reg = registryUrl || process.env.ANTIGRAVITY_AUTO_PERMISSION_REGISTRY || DEFAULT_REGISTRY;
+      const agyBin = agyPath || resolveAgyBin(cfg);
+      try {
+        const res = await applyUpdate({
+          pluginRoot,
+          dataDir,
+          registryUrl: reg,
+          agyBin,
+          targetVersion
+        });
+        return {
+          content: [{ type: "text", text: "updated" }],
+          structuredContent: res
+        };
+      } catch (err) {
+        return {
+          content: [{ type: "text", text: "error" }],
+          structuredContent: {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err)
+          }
+        };
+      }
     }
   );
   const transport = new StdioServerTransport();

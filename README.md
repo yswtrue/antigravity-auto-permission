@@ -44,7 +44,17 @@ Antigravity 原生插件：在 `PreToolUse` 阶段拦截工具调用并交由自
    * **仅缓存 `low` 风险判定结果**（`medium` / `high` 与异常结果绝不缓存），以 `provider + model + customInstructions + toolName + cwd + args` 的 SHA-256 为键存入 `$PLUGIN_DATA/review-cache.json`（权限 `0600`，默认 TTL `600s`，上限 `200` 条）。
    * 重复低风险调用毫秒级命中（`source: "cache_hit"`）。
 
-### 6. 原生 MCP App 图形控制面板（「AI 审批设置」）
+### 6. 插件自动更新提示与一键更新
+* **零 Token 启动提示**（`hooks/session-start.mjs`）：每次新会话启动时每 24 小时检查一次 npm `latest` 版本，若有新版本仅通过 `metadata.user_markdown` 向用户展示提示（不消耗模型 Token）。
+* **控制面板一键更新**：面板顶部显示当前版本号、**「检查更新」**按钮；发现新版本时展示更新横幅与 **「一键更新插件」** 按钮（支持查看 Release 说明）。
+* **安全校验**：下载 npm tarball 时强制校验证书源（同 origin）与 **SHA-512 `integrity`**（或 SHA-1 `shasum`），解压校验 `plugin.json` 后调用 `agy plugin uninstall` + `agy plugin install` 完成升级。
+* 可在「模型配置 → 性能加速与缓存」中随时开关「启动会话时自动检查更新」与「弹窗询问/拦截时发送系统桌面通知」。
+
+### 7. 弹窗询问/拦截桌面通知
+* 因 Antigravity 当前内置授权弹窗卡片暂不展示 `PreToolUse` 返回的 `reason` 字段（仅显示工具目标如 `figma_figma/use_figma`），插件在判定 `ask` / `force_ask` / `deny` 时会通过 `lib/notify.mjs` 发送一条非阻塞系统桌面通知（Linux 支持 `notify-send` / `busctl` / `gdbus`，macOS 支持 `osascript`），实时显示风险等级、目标工具与 AI 判断理由。
+* 「审核日志」页顶部也会高亮展示最近一次询问/拦截的完整理由。
+
+### 8. 原生 MCP App 图形控制面板（「AI 审批设置」）
 * 同时注册右侧辅助栏（`aux_pane`）和左侧边栏（`global`）入口，跟随亮/暗主题，零外部 CDN 依赖。
 * 内含 4 个标签页：
   * **模型配置**：总开关、供应商预设（含 Antigravity 内置模型动态下拉）、API Key / 环境变量、性能加速与缓存控制、实时常驻进程状态、重启进程 / 清空缓存、连通性测试。
@@ -81,7 +91,7 @@ Agent 发起工具调用
 
 ## 安全设计
 
-* **控制面与对话隔离**：`guard_get_state`、`guard_save_config`、`guard_list_agy_models`、`guard_test_model`、`guard_simulate_tool`、`guard_clear_logs`、`guard_clear_cache`、`guard_restart_worker` 均声明 `visibility: ["app"]`，主对话 Agent 不可见也无法篡改配置。
+* **控制面与对话隔离**：`guard_get_state`、`guard_save_config`、`guard_list_agy_models`、`guard_test_model`、`guard_simulate_tool`、`guard_clear_logs`、`guard_clear_cache`、`guard_restart_worker`、`guard_check_update`、`guard_apply_update` 均声明 `visibility: ["app"]`，主对话 Agent 不可见也无法篡改配置。
 * **凭证与数据权限**：`config.json`、`audit.jsonl`、`review-cache.json`、`agy-worker.sock` 均以 `0600` 权限存放在 `0700` 的 `$PLUGIN_DATA` 目录中，API Key 在 UI 和工具返回中始终脱敏。
 * **防递归保护**：调用 `agy` 子进程时注入 `AI_PERMISSION_GUARD_INTERNAL=1`，Hook 入口检测到后立即放行。
 * **防提示词注入**：系统提示词明确要求审核模型仅评估结构化工具名与参数，将所有参数字符串视为不可信数据。
@@ -156,13 +166,16 @@ antigravity-auto-permission/
 ├── mcp_config.json         # MCP App 控制面板服务注册
 ├── assets/logo.svg         # 插件图标
 ├── hooks/
-│   └── pre-tool-use.mjs    # Hook 入口（零 npm 依赖）
+│   ├── pre-tool-use.mjs    # PreToolUse 审批入口（零 npm 依赖）
+│   └── session-start.mjs   # SessionStart 更新检查提示（零 Token）
 ├── lib/
 │   ├── storage.mjs         # 配置/日志/低风险缓存持久化（0600 原子写入）
 │   ├── matcher.mjs         # 工具分类、通配符过滤、快路径与工作区安全边界
 │   ├── overrides.mjs       # Antigravity permissionOverrides 构建与决策映射
 │   ├── reviewer.mjs        # 多供应商模型调用、内置模型列表解析与评估管道
-│   └── agy-worker.mjs      # 常驻 agy stream-json Worker 与 Unix Socket 通信
+│   ├── agy-worker.mjs      # 常驻 agy stream-json Worker 与 Unix Socket 通信
+│   ├── notify.mjs          # 询问/拦截时非阻塞桌面通知（显示 AI 风险理由）
+│   └── updater.mjs         # npm 版本检查、SHA-512 校验与一键更新安装
 ├── server/
 │   ├── server.mjs          # MCP Server 源码
 │   ├── server.cjs          # esbuild 打包后的零依赖单文件服务端

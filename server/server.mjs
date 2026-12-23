@@ -26,6 +26,12 @@ import {
   AgyWorkerManager,
   startWorkerSocketServer,
 } from "../lib/agy-worker.mjs";
+import {
+  DEFAULT_REGISTRY,
+  applyUpdate,
+  checkForUpdate,
+  getCurrentVersion,
+} from "../lib/updater.mjs";
 
 const APP_URI = "ui://antigravity-auto-permission/control-panel.html";
 const APP_MIME = "text/html;profile=mcp-app";
@@ -82,11 +88,12 @@ function maybePrewarmWorker(workerManager, cfg) {
   }
 }
 
-function buildState(dataDir, workerManager, logLimit = 50) {
+function buildState(dataDir, workerManager, pluginRoot, logLimit = 50) {
   const config = loadConfig(dataDir);
   return {
     config: maskConfig(config),
     logs: readAuditLogs(dataDir, logLimit),
+    currentVersion: getCurrentVersion(pluginRoot),
     workerStatus: workerManager ? workerManager.getStatus() : null,
     cacheStats: getReviewCacheStats(dataDir),
     meta: {
@@ -192,12 +199,15 @@ const CONFIG_PATCH_SCHEMA = {
       maxTurnsPerSession: z.number().int().min(5).max(50).optional(),
       cacheEnabled: z.boolean().optional(),
       cacheTtlSeconds: z.number().int().min(10).max(86400).optional(),
+      autoCheckUpdates: z.boolean().optional(),
+      desktopNotifyOnAsk: z.boolean().optional(),
     })
     .optional(),
 };
 
 async function main() {
   const dataDir = resolveDataDir();
+  const pluginRoot = path.resolve(getServerDir(), "..");
   const initialConfig = loadConfig(dataDir);
   const workerManager = new AgyWorkerManager({
     maxTurnsPerSession: initialConfig.performance?.maxTurnsPerSession || 15,
@@ -219,7 +229,7 @@ async function main() {
   maybePrewarmWorker(workerManager, initialConfig);
 
   const server = new McpServer(
-    { name: "antigravity-auto-permission-control", version: "1.0.0" },
+    { name: "antigravity-auto-permission-control", version: getCurrentVersion(pluginRoot) },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -255,7 +265,7 @@ async function main() {
       _meta: PANE_META,
     },
     async (args = {}) => {
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: summarizeState(state) }],
         structuredContent: {
@@ -277,7 +287,7 @@ async function main() {
       _meta: APP_ONLY_META,
     },
     async ({ limit = 50 } = {}) => {
-      const state = buildState(dataDir, workerManager, limit);
+      const state = buildState(dataDir, workerManager, pluginRoot, limit);
       return {
         content: [{ type: "text", text: "ok" }],
         structuredContent: state,
@@ -300,7 +310,7 @@ async function main() {
       } else {
         workerManager.stop();
       }
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "saved" }],
         structuredContent: state,
@@ -480,7 +490,7 @@ async function main() {
     },
     async () => {
       clearAuditLogs(dataDir);
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "cleared" }],
         structuredContent: state,
@@ -498,7 +508,7 @@ async function main() {
     },
     async () => {
       clearReviewCache(dataDir);
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "cache cleared" }],
         structuredContent: state,
@@ -530,11 +540,85 @@ async function main() {
       } else {
         workerManager.stop();
       }
-      const state = buildState(dataDir, workerManager, 50);
+      const state = buildState(dataDir, workerManager, pluginRoot, 50);
       return {
         content: [{ type: "text", text: "restarted" }],
         structuredContent: state,
       };
+    }
+  );
+
+  server.registerTool(
+    "guard_check_update",
+    {
+      title: "检查插件更新",
+      description: "仅控制面板内部调用：检查 npm 上是否有新版本。",
+      inputSchema: {
+        force: z.boolean().optional(),
+        registryUrl: z.string().optional(),
+      },
+      _meta: APP_ONLY_META,
+    },
+    async ({ force = false, registryUrl } = {}) => {
+      const currentVersion = getCurrentVersion(pluginRoot);
+      const reg =
+        registryUrl ||
+        process.env.ANTIGRAVITY_AUTO_PERMISSION_REGISTRY ||
+        DEFAULT_REGISTRY;
+      const res = await checkForUpdate({
+        currentVersion,
+        dataDir,
+        force,
+        registryUrl: reg,
+        timeoutMs: 4000,
+      });
+      return {
+        content: [{ type: "text", text: res.ok ? (res.hasUpdate ? "update_available" : "up_to_date") : "error" }],
+        structuredContent: res,
+      };
+    }
+  );
+
+  server.registerTool(
+    "guard_apply_update",
+    {
+      title: "更新插件到最新版",
+      description: "仅控制面板内部调用：从 npm 下载并校验 SHA-512 后安装更新。",
+      inputSchema: {
+        targetVersion: z.string().optional(),
+        registryUrl: z.string().optional(),
+        agyPath: z.string().optional(),
+      },
+      _meta: APP_ONLY_META,
+    },
+    async ({ targetVersion = "latest", registryUrl, agyPath } = {}) => {
+      const cfg = loadConfig(dataDir);
+      const reg =
+        registryUrl ||
+        process.env.ANTIGRAVITY_AUTO_PERMISSION_REGISTRY ||
+        DEFAULT_REGISTRY;
+      const agyBin = agyPath || resolveAgyBin(cfg);
+      try {
+        const res = await applyUpdate({
+          pluginRoot,
+          dataDir,
+          registryUrl: reg,
+          agyBin,
+          targetVersion,
+        });
+        return {
+          content: [{ type: "text", text: "updated" }],
+          structuredContent: res,
+        };
+      } catch (err) {
+        return {
+          content: [{ type: "text", text: "error" }],
+          structuredContent: {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        };
+      }
     }
   );
 

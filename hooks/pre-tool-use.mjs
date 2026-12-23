@@ -5,6 +5,7 @@ import {
   resolveDataDir,
 } from "../lib/storage.mjs";
 import { shouldReviewTool } from "../lib/matcher.mjs";
+import { sendDesktopNotification } from "../lib/notify.mjs";
 import { evaluateToolCall, summarizeArgs } from "../lib/reviewer.mjs";
 
 function readStdin() {
@@ -82,6 +83,21 @@ async function main() {
     provider: config.provider,
     model: config.model,
   });
+
+  if (
+    config.performance?.desktopNotifyOnAsk !== false &&
+    (evaluation.hookOutput.decision === "ask" ||
+      evaluation.hookOutput.decision === "force_ask" ||
+      evaluation.hookOutput.decision === "deny")
+  ) {
+    sendDesktopNotification({
+      decision: evaluation.hookOutput.decision,
+      risk: evaluation.risk,
+      toolName,
+      args,
+      reason: evaluation.reason,
+    });
+  }
 
   emit(evaluation.hookOutput);
 }

@@ -378,6 +378,23 @@
     .badge.medium { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
     .badge.high { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
 
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: rgba(59, 130, 246, 0.1);
+      font-size: 12px;
+    }
+
+    .update-banner.show {
+      display: flex;
+    }
+
     .toast {
       position: fixed;
       right: 16px;
@@ -410,7 +427,11 @@
       <div class="title-group">
         <div class="badge-icon">AI</div>
         <div>
-          <h1>AI 审批设置</h1>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <h1>AI 审批设置</h1>
+            <span class="badge mono" id="versionBadge">v-</span>
+            <button class="btn btn-sm" id="checkUpdateBtn" type="button">检查更新</button>
+          </div>
           <p class="subtitle">Antigravity Auto Permission · PreToolUse 风险评估与自动审批</p>
         </div>
       </div>
@@ -419,6 +440,14 @@
         <span id="enabledLabel">总开关：已开启</span>
       </label>
     </header>
+
+    <div id="updateBanner" class="update-banner">
+      <span id="updateBannerText">发现新版本</span>
+      <div class="actions">
+        <button class="btn btn-sm btn-primary" id="applyUpdateBtn" type="button">一键更新插件</button>
+        <button class="btn btn-sm" id="openReleaseBtn" type="button">查看发布说明</button>
+      </div>
+    </div>
 
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="model">模型配置</button>
@@ -503,6 +532,8 @@
           <label class="check-item"><input type="checkbox" id="persistentAgyWorker" /> 启用常驻 agy 评审进程（跳过冷启动并复用 Prompt Cache）</label>
           <label class="check-item"><input type="checkbox" id="prewarmAgyWorker" /> 启动/保存后后台预热内置模型进程</label>
           <label class="check-item"><input type="checkbox" id="cacheEnabled" /> 启用低风险审核结果本地缓存（相同调用 0ms 命中）</label>
+          <label class="check-item"><input type="checkbox" id="autoCheckUpdates" /> 启动会话时自动检查更新（每 24 小时一次）</label>
+          <label class="check-item"><input type="checkbox" id="desktopNotifyOnAsk" /> 弹窗询问/拦截时发送系统桌面通知（显示 AI 风险理由）</label>
         </div>
         <div class="row">
           <label class="field">
@@ -677,6 +708,7 @@
           </div>
         </div>
         <p class="hint" id="metaPaths"></p>
+        <div id="latestAskBox" class="status-box warn" style="display:none;"></div>
         <div id="logList" class="log-list"></div>
       </div>
     </section>
