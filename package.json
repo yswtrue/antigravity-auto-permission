@@ -1,6 +1,6 @@
 {
   "name": "antigravity-auto-permission",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Antigravity plugin: AI-powered PreToolUse permission guard with native MCP App control panel",
   "type": "module",
   "license": "MIT",

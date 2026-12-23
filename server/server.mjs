@@ -19,6 +19,7 @@ import {
   callReviewerModel,
   evaluateToolCall,
   listAntigravityModels,
+  listProviderModels,
   resolveAgyExecutable,
 } from "../lib/reviewer.mjs";
 import { shouldReviewTool } from "../lib/matcher.mjs";
@@ -314,6 +315,38 @@ async function main() {
       return {
         content: [{ type: "text", text: "saved" }],
         structuredContent: state,
+      };
+    }
+  );
+
+  server.registerTool(
+    "guard_list_models",
+    {
+      title: "拉取可用模型列表",
+      description: "仅控制面板内部调用：按当前或草稿供应商配置自动拉取所有可用模型。",
+      inputSchema: {
+        draft: z.object(CONFIG_PATCH_SCHEMA).optional(),
+      },
+      _meta: APP_ONLY_META,
+    },
+    async ({ draft } = {}) => {
+      const current = loadConfig(dataDir);
+      const cfg = draft
+        ? {
+            ...current,
+            ...draft,
+            apiKey:
+              draft.clearApiKey === true
+                ? ""
+                : typeof draft.apiKey === "string" && draft.apiKey.trim()
+                  ? draft.apiKey.trim()
+                  : current.apiKey,
+          }
+        : current;
+      const res = await listProviderModels(cfg, process.env);
+      return {
+        content: [{ type: "text", text: res.ok ? "ok" : "error" }],
+        structuredContent: res,
       };
     }
   );

@@ -16,6 +16,7 @@ Antigravity 原生插件：在 `PreToolUse` 阶段拦截工具调用并交由自
 | **`ollama`** | 本地 Ollama 服务（`/api/chat`） | 免 Key |
 
 * 尚未配置模型或 API Key 时，Hook 自动安全透传（`allow`），不会在初次安装时卡住工作。
+* **全部 5 类供应商均支持自动拉取可用模型列表**：在「模型配置」面板中打开/切换供应商或填写 `Base URL` / `API Key` 后，自动调用对应接口（`GET /models`、`generateContent` 模型过滤、`GET /v1/models`、`GET /api/tags`、`agy models`），并提供实时关键词筛选与下拉选择。
 
 ### 2. 全工具支持与细粒度范围控制
 * `hooks.json` 使用 `matcher: "*"` 覆盖所有工具调用。
@@ -91,7 +92,7 @@ Agent 发起工具调用
 
 ## 安全设计
 
-* **控制面与对话隔离**：`guard_get_state`、`guard_save_config`、`guard_list_agy_models`、`guard_test_model`、`guard_simulate_tool`、`guard_clear_logs`、`guard_clear_cache`、`guard_restart_worker`、`guard_check_update`、`guard_apply_update` 均声明 `visibility: ["app"]`，主对话 Agent 不可见也无法篡改配置。
+* **控制面与对话隔离**：`guard_get_state`、`guard_save_config`、`guard_list_models`、`guard_list_agy_models`、`guard_test_model`、`guard_simulate_tool`、`guard_clear_logs`、`guard_clear_cache`、`guard_restart_worker`、`guard_check_update`、`guard_apply_update` 均声明 `visibility: ["app"]`，主对话 Agent 不可见也无法篡改配置。
 * **凭证与数据权限**：`config.json`、`audit.jsonl`、`review-cache.json`、`agy-worker.sock` 均以 `0600` 权限存放在 `0700` 的 `$PLUGIN_DATA` 目录中，API Key 在 UI 和工具返回中始终脱敏。
 * **防递归保护**：调用 `agy` 子进程时注入 `AI_PERMISSION_GUARD_INTERNAL=1`，Hook 入口检测到后立即放行。
 * **防提示词注入**：系统提示词明确要求审核模型仅评估结构化工具名与参数，将所有参数字符串视为不可信数据。

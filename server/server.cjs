@@ -23021,6 +23021,127 @@ async function listAntigravityModels(agyBin = "agy", env = process.env) {
     };
   }
 }
+async function listProviderModels(config2 = {}, env = process.env) {
+  const provider = String(config2.provider || "openai_compatible").trim();
+  const baseUrl = stripTrailingSlash(config2.baseUrl);
+  const apiKey = resolveApiKey(config2, env);
+  const timeoutMs = 1e4;
+  try {
+    if (provider === "antigravity") {
+      const rawBin = baseUrl && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://") ? baseUrl : "agy";
+      const res = await listAntigravityModels(rawBin, env);
+      return { ...res, provider };
+    }
+    if (provider === "openai_compatible") {
+      if (!baseUrl) {
+        return { ok: false, provider, models: [], error: "\u8BF7\u5148\u586B\u5199 Base URL" };
+      }
+      const url = `${baseUrl}/models`;
+      const headers = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const data = await fetchJson(url, { method: "GET", headers }, timeoutMs);
+      const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      const seen = /* @__PURE__ */ new Set();
+      const models = [];
+      for (const item of list) {
+        const id = String(item?.id || item?.name || "").trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const label = String(item?.display_name || item?.name || id).trim();
+        models.push({ id, label });
+      }
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return { ok: true, provider, models, error: null };
+    }
+    if (provider === "gemini") {
+      if (!apiKey) {
+        return { ok: false, provider, models: [], error: "\u8BF7\u5148\u586B\u5199 Gemini API Key\uFF08\u6216\u914D\u7F6E\u73AF\u5883\u53D8\u91CF\uFF09" };
+      }
+      const effectiveBase = baseUrl || "https://generativelanguage.googleapis.com/v1beta";
+      const url = `${effectiveBase}/models?pageSize=200`;
+      const data = await fetchJson(
+        url,
+        {
+          method: "GET",
+          headers: { "x-goog-api-key": apiKey }
+        },
+        timeoutMs
+      );
+      const list = Array.isArray(data?.models) ? data.models : [];
+      const seen = /* @__PURE__ */ new Set();
+      const models = [];
+      for (const item of list) {
+        const methods = item?.supportedGenerationMethods;
+        if (Array.isArray(methods) && !methods.includes("generateContent")) {
+          continue;
+        }
+        const rawName = String(item?.name || item?.id || "").trim();
+        const id = rawName.replace(/^models\//, "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const label = String(item?.displayName || id).trim();
+        models.push({ id, label });
+      }
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return { ok: true, provider, models, error: null };
+    }
+    if (provider === "anthropic") {
+      if (!apiKey) {
+        return { ok: false, provider, models: [], error: "\u8BF7\u5148\u586B\u5199 Anthropic API Key\uFF08\u6216\u914D\u7F6E\u73AF\u5883\u53D8\u91CF\uFF09" };
+      }
+      const effectiveBase = baseUrl || "https://api.anthropic.com";
+      const url = effectiveBase.endsWith("/v1") ? `${effectiveBase}/models?limit=100` : `${effectiveBase}/v1/models?limit=100`;
+      const data = await fetchJson(
+        url,
+        {
+          method: "GET",
+          headers: {
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01"
+          }
+        },
+        timeoutMs
+      );
+      const list = Array.isArray(data?.data) ? data.data : [];
+      const seen = /* @__PURE__ */ new Set();
+      const models = [];
+      for (const item of list) {
+        const id = String(item?.id || "").trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const label = String(item?.display_name || id).trim();
+        models.push({ id, label });
+      }
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return { ok: true, provider, models, error: null };
+    }
+    if (provider === "ollama") {
+      const effectiveBase = baseUrl || "http://127.0.0.1:11434";
+      const url = `${effectiveBase}/api/tags`;
+      const data = await fetchJson(url, { method: "GET" }, timeoutMs);
+      const list = Array.isArray(data?.models) ? data.models : [];
+      const seen = /* @__PURE__ */ new Set();
+      const models = [];
+      for (const item of list) {
+        const id = String(item?.name || item?.model || "").trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const size = item?.details?.parameter_size ? ` (${item.details.parameter_size})` : "";
+        models.push({ id, label: `${id}${size}` });
+      }
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return { ok: true, provider, models, error: null };
+    }
+    return { ok: false, provider, models: [], error: `\u4E0D\u652F\u6301\u7684\u4F9B\u5E94\u5546: ${provider}` };
+  } catch (err) {
+    return {
+      ok: false,
+      provider,
+      models: [],
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+}
 var SYSTEM_PROMPT = [
   "You are a strict security risk reviewer for an AI coding agent's tool calls.",
   "Evaluate ONLY the structured tool name, sanitized arguments, and working directory.",
@@ -23986,6 +24107,30 @@ async function main() {
       return {
         content: [{ type: "text", text: "saved" }],
         structuredContent: state
+      };
+    }
+  );
+  server.registerTool(
+    "guard_list_models",
+    {
+      title: "\u62C9\u53D6\u53EF\u7528\u6A21\u578B\u5217\u8868",
+      description: "\u4EC5\u63A7\u5236\u9762\u677F\u5185\u90E8\u8C03\u7528\uFF1A\u6309\u5F53\u524D\u6216\u8349\u7A3F\u4F9B\u5E94\u5546\u914D\u7F6E\u81EA\u52A8\u62C9\u53D6\u6240\u6709\u53EF\u7528\u6A21\u578B\u3002",
+      inputSchema: {
+        draft: external_exports.object(CONFIG_PATCH_SCHEMA).optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async ({ draft } = {}) => {
+      const current = loadConfig(dataDir);
+      const cfg = draft ? {
+        ...current,
+        ...draft,
+        apiKey: draft.clearApiKey === true ? "" : typeof draft.apiKey === "string" && draft.apiKey.trim() ? draft.apiKey.trim() : current.apiKey
+      } : current;
+      const res = await listProviderModels(cfg, process.env);
+      return {
+        content: [{ type: "text", text: res.ok ? "ok" : "error" }],
+        structuredContent: res
       };
     }
   );

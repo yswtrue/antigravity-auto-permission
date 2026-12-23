@@ -20,6 +20,60 @@ const notifyModulePath = path.join(path.dirname(path.dirname(hookScript)), "lib"
 function startMockServer(registryFixtures = null) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
+      if (req.method === "GET") {
+        // Unified model discovery mocks
+        if (req.url === "/v1/models" || req.url?.startsWith("/v1/models?")) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          if (req.headers["x-api-key"]) {
+            res.end(
+              JSON.stringify({
+                data: [
+                  { id: "claude-3-5-haiku-latest", display_name: "Claude 3.5 Haiku" },
+                ],
+              })
+            );
+          } else {
+            res.end(
+              JSON.stringify({
+                data: [{ id: "gpt-4o-mini" }, { id: "deepseek-chat" }],
+              })
+            );
+          }
+          return;
+        }
+        if (req.url?.startsWith("/v1beta/models")) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              models: [
+                {
+                  name: "models/gemini-2.5-flash",
+                  displayName: "Gemini 2.5 Flash",
+                  supportedGenerationMethods: ["generateContent"],
+                },
+                {
+                  name: "models/text-embedding-004",
+                  displayName: "Text Embedding 004",
+                  supportedGenerationMethods: ["embedContent"],
+                },
+              ],
+            })
+          );
+          return;
+        }
+        if (req.url === "/api/tags") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              models: [
+                { name: "qwen2.5:3b", details: { parameter_size: "3B" } },
+              ],
+            })
+          );
+          return;
+        }
+      }
+
       if (registryFixtures && req.method === "GET") {
         if (req.url === "/antigravity-auto-permission/latest" || req.url === "/antigravity-auto-permission/9.9.9") {
           registryFixtures.metaHits += 1;
@@ -664,6 +718,7 @@ async function runTests() {
       for (const appOnlyName of [
         "guard_get_state",
         "guard_save_config",
+        "guard_list_models",
         "guard_list_agy_models",
         "guard_test_model",
         "guard_simulate_tool",
@@ -740,7 +795,69 @@ async function runTests() {
       assert.equal(updCheckRes.structuredContent.ok, true);
       assert.equal(updCheckRes.structuredContent.hasUpdate, true);
       assert.equal(updCheckRes.structuredContent.latestVersion, "9.9.9");
-      passed.push("MCP stdio server, UI resource, visibility, model listing, update check, 0600 config & masking");
+
+      // Unified guard_list_models tests for all 5 providers
+      const mOpenAI = await client.request("tools/call", {
+        name: "guard_list_models",
+        arguments: {
+          draft: { provider: "openai_compatible", baseUrl: baseUrlOpenAI, apiKey: "sk-mock" },
+        },
+      });
+      assert.equal(mOpenAI.structuredContent.ok, true);
+      assert.deepEqual(
+        mOpenAI.structuredContent.models.map((m) => m.id),
+        ["deepseek-chat", "gpt-4o-mini"]
+      );
+
+      const mGemini = await client.request("tools/call", {
+        name: "guard_list_models",
+        arguments: {
+          draft: { provider: "gemini", baseUrl: baseUrlGemini, apiKey: "AIza-mock" },
+        },
+      });
+      assert.equal(mGemini.structuredContent.ok, true);
+      assert.deepEqual(
+        mGemini.structuredContent.models.map((m) => m.id),
+        ["gemini-2.5-flash"]
+      );
+
+      const mAnthropic = await client.request("tools/call", {
+        name: "guard_list_models",
+        arguments: {
+          draft: { provider: "anthropic", baseUrl: baseUrlOpenAI, apiKey: "sk-ant-mock" },
+        },
+      });
+      assert.equal(mAnthropic.structuredContent.ok, true);
+      assert.deepEqual(
+        mAnthropic.structuredContent.models.map((m) => m.id),
+        ["claude-3-5-haiku-latest"]
+      );
+
+      const mOllama = await client.request("tools/call", {
+        name: "guard_list_models",
+        arguments: {
+          draft: { provider: "ollama", baseUrl: mockRegistryUrl },
+        },
+      });
+      assert.equal(mOllama.structuredContent.ok, true);
+      assert.deepEqual(
+        mOllama.structuredContent.models.map((m) => m.id),
+        ["qwen2.5:3b"]
+      );
+
+      const mAgy = await client.request("tools/call", {
+        name: "guard_list_models",
+        arguments: {
+          draft: { provider: "antigravity", baseUrl: mockAgyPath },
+        },
+      });
+      assert.equal(mAgy.structuredContent.ok, true);
+      assert.deepEqual(
+        mAgy.structuredContent.models.map((m) => m.id),
+        ["gemini-4-hydrogen-low", "claude-sonnet-5-5-low"]
+      );
+
+      passed.push("MCP stdio server, UI resource, visibility, unified model discovery (5 providers), update check, 0600 config & masking");
     } finally {
       client.close();
     }

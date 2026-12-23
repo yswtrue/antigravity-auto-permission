@@ -77,8 +77,8 @@ const $ = (id) => document.getElementById(id);
 
 let app = null;
 let currentState = null;
-let agyModelsLoaded = false;
-let agyModelsCache = [...FALLBACK_AGY_MODELS];
+let modelsCacheByKey = new Map();
+let currentModelsList = [...FALLBACK_AGY_MODELS];
 let latestUpdateInfo = null;
 let updateCheckTriggered = false;
 
@@ -116,19 +116,53 @@ function syncCategoriesVisibility() {
   $("categoriesBox").style.opacity = mode === "all" ? "0.45" : "1";
 }
 
-function renderAgyModelOptions(models, selectedId) {
-  const select = $("agyModelSelect");
+function getModelCacheKey() {
+  const provider = $("provider").value;
+  const baseUrl = $("baseUrl").value.trim();
+  const hasTypedKey = $("apiKey").value.trim().length > 0 ? "1" : "0";
+  const envVar = $("apiKeyEnvVar").value.trim();
+  const hasSavedKey = currentState?.config?.hasApiKey ? "1" : "0";
+  return `${provider}|${baseUrl}|${envVar}|${hasTypedKey}|${hasSavedKey}`;
+}
+
+function canAutoFetchModels() {
+  const provider = $("provider").value;
+  if (provider === "antigravity" || provider === "ollama") return true;
+  if (provider === "openai_compatible") {
+    return $("baseUrl").value.trim().length > 0;
+  }
+  const hasTyped = $("apiKey").value.trim().length > 0;
+  const hasSaved = Boolean(currentState?.config?.hasApiKey);
+  const hasEnv =
+    $("apiKeyEnvVar").value.trim().length > 0 &&
+    Boolean(currentState?.config?.hasEnvApiKey);
+  return hasTyped || hasSaved || hasEnv;
+}
+
+function renderModelOptions(models, selectedId) {
+  const select = $("modelSelect");
   if (!select) return;
   select.innerHTML = "";
-  const list = Array.isArray(models) && models.length > 0 ? models : FALLBACK_AGY_MODELS;
-  const seen = new Set();
 
-  for (const m of list) {
+  const filterText = ($("modelFilter")?.value || "").trim().toLowerCase();
+  const source = Array.isArray(models) ? models : [];
+  const filtered = filterText
+    ? source.filter(
+        (m) =>
+          m &&
+          (String(m.id || "").toLowerCase().includes(filterText) ||
+            String(m.label || "").toLowerCase().includes(filterText))
+      )
+    : source;
+
+  const seen = new Set();
+  for (const m of filtered) {
     if (!m || !m.id || seen.has(m.id)) continue;
     seen.add(m.id);
     const opt = document.createElement("option");
     opt.value = m.id;
-    opt.textContent = `${m.label || m.id} (${m.id})`;
+    opt.textContent =
+      m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id;
     select.appendChild(opt);
   }
 
@@ -139,6 +173,14 @@ function renderAgyModelOptions(models, selectedId) {
     customOpt.textContent = `${current} (当前自定义)`;
     select.appendChild(customOpt);
   }
+
+  if (select.options.length === 0) {
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.textContent = filterText ? "无匹配模型" : "暂无可用模型（请点击刷新）";
+    select.appendChild(emptyOpt);
+  }
+
   if (current) {
     select.value = current;
   } else if (select.options.length > 0) {
@@ -147,8 +189,8 @@ function renderAgyModelOptions(models, selectedId) {
 }
 
 function syncProviderUi(autoLoad = false) {
-  const isAgy = $("provider").value === "antigravity";
-  $("agyModelRow").style.display = isAgy ? "flex" : "none";
+  const provider = $("provider").value;
+  const isAgy = provider === "antigravity";
   $("apiKeyRow").style.display = isAgy ? "none" : "grid";
   $("apiKeyActions").style.display = isAgy ? "none" : "flex";
   $("baseUrlLabel").textContent = isAgy
@@ -156,49 +198,70 @@ function syncProviderUi(autoLoad = false) {
     : "Base URL";
   $("baseUrl").placeholder = isAgy
     ? "留空默认 agy"
-    : "https://api.openai.com/v1";
+    : provider === "gemini"
+      ? "https://generativelanguage.googleapis.com/v1beta"
+      : provider === "anthropic"
+        ? "https://api.anthropic.com"
+        : provider === "ollama"
+          ? "http://127.0.0.1:11434"
+          : "https://api.openai.com/v1";
 
-  if (isAgy) {
-    renderAgyModelOptions(agyModelsCache, $("model").value.trim());
-    if (autoLoad && !agyModelsLoaded && app) {
-      loadAntigravityModels(false).catch(() => {});
-    }
+  const cacheKey = getModelCacheKey();
+  if (modelsCacheByKey.has(cacheKey)) {
+    currentModelsList = modelsCacheByKey.get(cacheKey);
+  } else if (isAgy) {
+    currentModelsList = [...FALLBACK_AGY_MODELS];
+  } else {
+    currentModelsList = [];
+  }
+  renderModelOptions(currentModelsList, $("model").value.trim());
+
+  if (autoLoad && app && canAutoFetchModels() && !modelsCacheByKey.has(cacheKey)) {
+    loadProviderModels(false).catch(() => {});
   }
 }
 
-async function loadAntigravityModels(notify = true) {
-  const btn = $("refreshAgyModelsBtn");
-  const hint = $("agyModelHint");
+async function loadProviderModels(notify = true) {
+  const btn = $("refreshModelsBtn");
+  const hint = $("modelPickerHint");
+  const provider = $("provider").value;
+  const cacheKey = getModelCacheKey();
+
   if (btn) btn.disabled = true;
-  if (hint) hint.textContent = "正在通过 agy models 读取当前账号可用的内置模型...";
+  if (hint) hint.textContent = `正在从 ${provider} 拉取可用模型列表...`;
   try {
-    const rawBase = $("baseUrl").value.trim();
-    const agyPath =
-      rawBase && !rawBase.startsWith("http://") && !rawBase.startsWith("https://")
-        ? rawBase
-        : "agy";
-    const res = await callServerTool("guard_list_agy_models", { agyPath });
-    agyModelsLoaded = true;
+    const res = await callServerTool("guard_list_models", {
+      draft: collectModelPatch(),
+    });
     if (res && Array.isArray(res.models) && res.models.length > 0) {
-      agyModelsCache = res.models;
-      renderAgyModelOptions(agyModelsCache, $("model").value.trim());
-    }
-    if (res && res.ok) {
-      if (hint) {
-        hint.textContent = `已读取 ${agyModelsCache.length} 个内置模型。复用当前 Antigravity 账号额度，免 API Key（单次 agy -p 约 8–15s，建议选 Gemini Hydrogen (Low) 并开启快路径）。`;
+      currentModelsList = res.models;
+      if (res.ok) {
+        modelsCacheByKey.set(cacheKey, res.models);
       }
-      if (notify) showToast(`已加载 ${agyModelsCache.length} 个内置模型`);
+      renderModelOptions(currentModelsList, $("model").value.trim());
+    } else {
+      currentModelsList = res?.ok ? [] : currentModelsList;
+      renderModelOptions(currentModelsList, $("model").value.trim());
+    }
+
+    if (res && res.ok) {
+      const tip =
+        provider === "antigravity"
+          ? `已加载 ${res.models.length} 个内置模型（复用当前账号额度，建议选 Gemini Hydrogen (Low)）`
+          : `已从 ${provider} 自动拉取 ${res.models.length} 个可用模型`;
+      if (hint) hint.textContent = tip;
+      if (notify) showToast(`已加载 ${res.models.length} 个可用模型`);
     } else {
       if (hint) {
-        hint.textContent = `读取内置模型失败，已展示默认候选列表：${res?.error || "未知错误"}`;
+        hint.textContent = `拉取模型失败：${res?.error || "未知错误"}`;
       }
-      if (notify) showToast("读取内置模型失败，已使用默认列表", true);
+      if (notify) showToast(`拉取模型失败: ${res?.error || "未知错误"}`, true);
     }
   } catch (err) {
     if (hint) {
-      hint.textContent = `读取内置模型异常：${err?.message || err}`;
+      hint.textContent = `拉取模型异常：${err?.message || err}`;
     }
-    if (notify) showToast(`读取失败: ${err?.message || err}`, true);
+    if (notify) showToast(`拉取失败: ${err?.message || err}`, true);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -558,24 +621,35 @@ function bindUiEvents() {
   });
 
   $("provider").addEventListener("change", () => {
+    if ($("modelFilter")) $("modelFilter").value = "";
     syncProviderUi(true);
   });
 
-  $("agyModelSelect").addEventListener("change", () => {
-    if ($("agyModelSelect").value) {
-      $("model").value = $("agyModelSelect").value;
+  $("modelSelect").addEventListener("change", () => {
+    if ($("modelSelect").value) {
+      $("model").value = $("modelSelect").value;
     }
+  });
+
+  $("modelFilter").addEventListener("input", () => {
+    renderModelOptions(currentModelsList, $("model").value.trim());
   });
 
   $("model").addEventListener("input", () => {
-    if ($("provider").value === "antigravity") {
-      renderAgyModelOptions(agyModelsCache, $("model").value.trim());
-    }
+    renderModelOptions(currentModelsList, $("model").value.trim());
   });
 
-  $("refreshAgyModelsBtn").addEventListener("click", () => {
-    loadAntigravityModels(true);
+  $("refreshModelsBtn").addEventListener("click", () => {
+    loadProviderModels(true);
   });
+
+  for (const fieldId of ["baseUrl", "apiKey", "apiKeyEnvVar"]) {
+    $(fieldId).addEventListener("change", () => {
+      if (canAutoFetchModels()) {
+        loadProviderModels(false).catch(() => {});
+      }
+    });
+  }
 
   document.querySelectorAll("[data-sim]").forEach((btn) => {
     btn.addEventListener("click", () => {

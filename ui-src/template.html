@@ -485,17 +485,21 @@
           </label>
         </div>
 
-        <div id="agyModelRow" style="display:none; flex-direction:column; gap:8px;">
+        <div id="modelPickerRow" style="display:flex; flex-direction:column; gap:8px;">
           <div class="row">
             <label class="field">
-              选择 Antigravity 内置模型
-              <select id="agyModelSelect"></select>
+              选择可用模型（自动拉取）
+              <select id="modelSelect"></select>
             </label>
-            <div style="display:flex; align-items:flex-end;">
-              <button class="btn" id="refreshAgyModelsBtn" type="button">刷新内置模型列表</button>
-            </div>
+            <label class="field">
+              筛选模型
+              <input type="text" id="modelFilter" placeholder="输入关键字筛选（如 flash / mini / qwen）" />
+            </label>
           </div>
-          <p class="hint" id="agyModelHint">复用当前 Antigravity 账号额度，无需 API Key。每次调用 agy -p 约需 8–15 秒，建议配合快路径并选择 Gemini Hydrogen (Low)。</p>
+          <div class="actions">
+            <button class="btn btn-sm" id="refreshModelsBtn" type="button">刷新可用模型</button>
+            <span class="hint" id="modelPickerHint">切换供应商或填写地址 / API Key 后将自动拉取可用模型列表。</span>
+          </div>
         </div>
 
         <div class="row">
