@@ -22017,7 +22017,7 @@ function getReviewCacheStats(dataDir, now = Date.now()) {
 // lib/reviewer.mjs
 var import_node_child_process2 = require("node:child_process");
 var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_os2 = __toESM(require("node:os"), 1);
+var import_node_os3 = __toESM(require("node:os"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
 var import_node_util = require("node:util");
 
@@ -22490,15 +22490,134 @@ function decisionToHookOutput(action, _risk, reason, overrides = []) {
 var import_node_child_process = require("node:child_process");
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_net = __toESM(require("node:net"), 1);
+var import_node_os2 = __toESM(require("node:os"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 var IDLE_TIMEOUT_MS = 10 * 60 * 1e3;
 var INIT_TIMEOUT_MS = 2e4;
+var AGY_ISOLATED_AGENT_NAME = "permission-reviewer";
+var ISOLATED_AGENT_MARKDOWN = [
+  "---",
+  `name: ${AGY_ISOLATED_AGENT_NAME}`,
+  "description: Minimal tool-free security reviewer for Antigravity Auto Permission.",
+  "excludeDefaultComponents: true",
+  "tools: []",
+  "mainAgent: true",
+  "subagent: false",
+  "---",
+  "You are a minimal tool-free security reviewer. Never call any tools or read any files. Respond ONLY with a single raw JSON object.",
+  ""
+].join("\n");
+function ensureSymlink(src, dst) {
+  if (!import_node_fs3.default.existsSync(src)) {
+    try {
+      const st = import_node_fs3.default.lstatSync(dst);
+      if (st.isSymbolicLink()) import_node_fs3.default.unlinkSync(dst);
+    } catch {
+    }
+    return;
+  }
+  try {
+    const st = import_node_fs3.default.lstatSync(dst);
+    if (st.isSymbolicLink()) {
+      const target = import_node_fs3.default.readlinkSync(dst);
+      if (import_node_path3.default.resolve(import_node_path3.default.dirname(dst), target) === import_node_path3.default.resolve(src)) {
+        return;
+      }
+    }
+    import_node_fs3.default.rmSync(dst, { recursive: true, force: true });
+  } catch {
+  }
+  const isDir = import_node_fs3.default.statSync(src).isDirectory();
+  const type = process.platform === "win32" ? isDir ? "junction" : "file" : void 0;
+  import_node_fs3.default.symlinkSync(src, dst, type);
+}
+function prepareIsolatedAgyRuntime(dataDir = "", baseEnv = process.env) {
+  const fallbackEnv = {
+    ...baseEnv,
+    AI_PERMISSION_GUARD_INTERNAL: "1"
+  };
+  try {
+    const realHome = String(
+      baseEnv?.HOME || baseEnv?.USERPROFILE || import_node_os2.default.homedir() || ""
+    ).trim();
+    const isolatedHome = typeof dataDir === "string" && dataDir.trim() ? import_node_path3.default.join(import_node_path3.default.resolve(dataDir.trim()), "agy-isolated-home") : import_node_path3.default.join(import_node_os2.default.tmpdir(), "antigravity-auto-permission-agy-home");
+    const configDir = import_node_path3.default.join(isolatedHome, ".gemini", "config");
+    const pluginsDir = import_node_path3.default.join(configDir, "plugins");
+    const agentsDir = import_node_path3.default.join(configDir, "agents");
+    import_node_fs3.default.mkdirSync(isolatedHome, { recursive: true, mode: 448 });
+    import_node_fs3.default.mkdirSync(pluginsDir, { recursive: true, mode: 448 });
+    import_node_fs3.default.mkdirSync(agentsDir, { recursive: true, mode: 448 });
+    import_node_fs3.default.writeFileSync(
+      import_node_path3.default.join(configDir, "mcp_config.json"),
+      JSON.stringify({ mcpServers: {} }, null, 2) + "\n",
+      "utf8"
+    );
+    import_node_fs3.default.writeFileSync(
+      import_node_path3.default.join(configDir, "hooks.json"),
+      JSON.stringify({ hooks: {} }, null, 2) + "\n",
+      "utf8"
+    );
+    import_node_fs3.default.writeFileSync(
+      import_node_path3.default.join(agentsDir, `${AGY_ISOLATED_AGENT_NAME}.md`),
+      ISOLATED_AGENT_MARKDOWN,
+      "utf8"
+    );
+    if (realHome && import_node_path3.default.resolve(realHome) !== import_node_path3.default.resolve(isolatedHome)) {
+      const realGeminiDir = import_node_path3.default.join(realHome, ".gemini");
+      const isolatedGeminiDir = import_node_path3.default.join(isolatedHome, ".gemini");
+      for (const entry of [
+        "antigravity",
+        "antigravity-cli",
+        "antigravity-unified-session"
+      ]) {
+        ensureSymlink(
+          import_node_path3.default.join(realGeminiDir, entry),
+          import_node_path3.default.join(isolatedGeminiDir, entry)
+        );
+      }
+      if (process.platform === "darwin") {
+        ensureSymlink(
+          import_node_path3.default.join(realHome, "Library"),
+          import_node_path3.default.join(isolatedHome, "Library")
+        );
+      }
+    }
+    const env = {
+      ...baseEnv,
+      HOME: isolatedHome,
+      AI_PERMISSION_GUARD_INTERNAL: "1"
+    };
+    if (process.platform === "win32") {
+      env.USERPROFILE = isolatedHome;
+    } else if (realHome) {
+      env.XDG_CONFIG_HOME = baseEnv?.XDG_CONFIG_HOME || import_node_path3.default.join(realHome, ".config");
+      env.XDG_DATA_HOME = baseEnv?.XDG_DATA_HOME || import_node_path3.default.join(realHome, ".local", "share");
+      env.XDG_CACHE_HOME = baseEnv?.XDG_CACHE_HOME || import_node_path3.default.join(realHome, ".cache");
+    }
+    return {
+      isolated: true,
+      homeDir: isolatedHome,
+      cwd: isolatedHome,
+      env,
+      extraArgs: ["--agent", AGY_ISOLATED_AGENT_NAME]
+    };
+  } catch {
+    return {
+      isolated: false,
+      homeDir: "",
+      cwd: void 0,
+      env: fallbackEnv,
+      extraArgs: []
+    };
+  }
+}
 var AgyWorkerManager = class {
   constructor(options = {}) {
     this.proc = null;
     this.state = "stopped";
     this.model = "";
     this.agyBin = "agy";
+    this.dataDir = options.dataDir || "";
     this.customInstructions = "";
     this.turnsInSession = 0;
     this.maxTurnsPerSession = options.maxTurnsPerSession || 15;
@@ -22578,14 +22697,15 @@ var AgyWorkerManager = class {
       if (typeof killTimer.unref === "function") killTimer.unref();
     }
   }
-  async restart({ agyBin, model, customInstructions, maxTurnsPerSession } = {}) {
+  async restart({ agyBin, model, customInstructions, maxTurnsPerSession, dataDir } = {}) {
     this.stop();
     if (agyBin || model) {
       await this.prewarm({
         agyBin: agyBin || this.agyBin || "agy",
         model: model || this.model,
         customInstructions: typeof customInstructions === "string" ? customInstructions : this.customInstructions,
-        maxTurnsPerSession
+        maxTurnsPerSession,
+        dataDir: dataDir || this.dataDir || ""
       });
     }
   }
@@ -22630,11 +22750,15 @@ var AgyWorkerManager = class {
     if (this.turnsInSession >= this.maxTurnsPerSession) return true;
     return false;
   }
-  async _ensureReady({ agyBin, model, customInstructions, maxTurnsPerSession }) {
+  async _ensureReady({ agyBin, model, customInstructions, maxTurnsPerSession, dataDir }) {
     const bin = String(agyBin || "").trim() || "agy";
     const m = String(model || "").trim();
     const custom3 = String(customInstructions || "");
     if (!m) throw new Error("Missing Antigravity model ID");
+    if (dataDir && !this.dataDir) {
+      this.dataDir = dataDir;
+    }
+    const effectiveDataDir = dataDir || this.dataDir || "";
     if (!this._needsRestart({ agyBin: bin, model: m, customInstructions: custom3, maxTurnsPerSession })) {
       if (this.pendingInit) {
         await this.pendingInit.promise;
@@ -22648,7 +22772,9 @@ var AgyWorkerManager = class {
     this.turnsInSession = 0;
     this.lastError = null;
     this.state = "warming";
+    const runtime = prepareIsolatedAgyRuntime(effectiveDataDir, process.env);
     const args = [
+      ...runtime.extraArgs,
       "--input-format",
       "stream-json",
       "--output-format",
@@ -22658,7 +22784,8 @@ var AgyWorkerManager = class {
       "--disable-slash-commands"
     ];
     const proc = (0, import_node_child_process.spawn)(bin, args, {
-      env: { ...process.env, AI_PERMISSION_GUARD_INTERNAL: "1" },
+      cwd: runtime.cwd,
+      env: runtime.env,
       stdio: ["pipe", "pipe", "pipe"]
     });
     this.proc = proc;
@@ -22734,7 +22861,8 @@ var AgyWorkerManager = class {
         agyBin: req.agyBin,
         model: req.model,
         customInstructions: req.customInstructions,
-        maxTurnsPerSession: req.maxTurnsPerSession
+        maxTurnsPerSession: req.maxTurnsPerSession,
+        dataDir: req.dataDir
       });
       const isFirstTurn = this.turnsInSession === 0;
       const promptText = isFirstTurn ? [
@@ -22947,10 +23075,10 @@ function resolveAgyExecutable(requestedBin = "agy", env = process.env) {
   if (env.PATH) {
     searchDirs.push(...env.PATH.split(import_node_path4.default.delimiter).filter(Boolean));
   }
-  const home = import_node_os2.default.homedir();
+  const home = import_node_os3.default.homedir();
   const user = (() => {
     try {
-      return import_node_os2.default.userInfo().username;
+      return import_node_os3.default.userInfo().username;
     } catch {
       return env.USER || "";
     }
@@ -23272,6 +23400,7 @@ async function callReviewerModel(config2, payload, env = process.env, options = 
               userPrompt,
               customInstructions: config2.customInstructions || "",
               maxTurnsPerSession: config2.performance?.maxTurnsPerSession || 15,
+              dataDir,
               timeoutMs
             },
             timeoutMs
@@ -23296,9 +23425,11 @@ async function callReviewerModel(config2, payload, env = process.env, options = 
       "",
       userPrompt
     ].join("\n");
+    const runtime = prepareIsolatedAgyRuntime(dataDir, env);
     const { stdout } = await execFileAsync(
       agyBin,
       [
+        ...runtime.extraArgs,
         "-p",
         combinedPrompt,
         "--model",
@@ -23310,9 +23441,10 @@ async function callReviewerModel(config2, payload, env = process.env, options = 
         `${printTimeoutSec}s`
       ],
       {
+        cwd: runtime.cwd,
         timeout: timeoutMs + 5e3,
         maxBuffer: 2 * 1024 * 1024,
-        env: { ...env, AI_PERMISSION_GUARD_INTERNAL: "1" }
+        env: runtime.env
       }
     );
     const trimmed = String(stdout || "").trim();
@@ -23594,7 +23726,7 @@ async function evaluateToolCall(config2, { toolName, args, cwd, workspacePaths, 
 var import_node_child_process3 = require("node:child_process");
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_os3 = __toESM(require("node:os"), 1);
+var import_node_os4 = __toESM(require("node:os"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_util2 = require("node:util");
 var execFileAsync2 = (0, import_node_util2.promisify)(import_node_child_process3.execFile);
@@ -23816,7 +23948,7 @@ async function applyUpdate({
   const arrayBuf = await resp.arrayBuffer();
   const tgzBuf = Buffer.from(arrayBuf);
   verifyIntegrity(tgzBuf, { integrity: dist.integrity, shasum: dist.shasum });
-  const tmpDir = import_node_fs5.default.mkdtempSync(import_node_path5.default.join(import_node_os3.default.tmpdir(), "agy-auto-perm-update-"));
+  const tmpDir = import_node_fs5.default.mkdtempSync(import_node_path5.default.join(import_node_os4.default.tmpdir(), "agy-auto-perm-update-"));
   try {
     const tgzPath = import_node_path5.default.join(tmpDir, "pkg.tgz");
     import_node_fs5.default.writeFileSync(tgzPath, tgzBuf, { mode: 384 });
@@ -23910,6 +24042,9 @@ function resolveAgyBin(cfg) {
   return resolveAgyExecutable(raw, process.env);
 }
 function maybePrewarmWorker(workerManager, cfg) {
+  if (process.env.AI_PERMISSION_GUARD_INTERNAL === "1") {
+    return;
+  }
   if (cfg?.enabled && cfg?.provider === "antigravity" && cfg?.model && cfg?.performance?.persistentAgyWorker !== false && cfg?.performance?.prewarmAgyWorker !== false) {
     workerManager.prewarm({
       agyBin: resolveAgyBin(cfg),
@@ -24012,6 +24147,7 @@ async function main() {
   const pluginRoot = import_node_path6.default.resolve(getServerDir(), "..");
   const initialConfig = loadConfig(dataDir);
   const workerManager = new AgyWorkerManager({
+    dataDir,
     maxTurnsPerSession: initialConfig.performance?.maxTurnsPerSession || 15
   });
   const sockServer = startWorkerSocketServer(dataDir, workerManager);

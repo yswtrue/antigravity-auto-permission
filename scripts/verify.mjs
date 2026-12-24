@@ -222,8 +222,9 @@ function writeConfig(dataDir, cfg) {
 }
 
 class McpStdioClient {
-  constructor(dataDir) {
+  constructor(dataDir, extraEnv = {}) {
     this.proc = spawn(process.execPath, [serverScript, `--data-dir=${dataDir}`], {
+      env: { ...process.env, ...extraEnv },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.nextId = 1;
@@ -477,6 +478,9 @@ async function runTests() {
         "  process.stdout.write('\\r⠋ Fetching available models...\\r⠙ Fetching available models...\\rgemini-4-hydrogen-low\\tGemini Hydrogen (Low)\\nclaude-sonnet-5-5-low         Claude Sonnet 5.5 (Low)\\n');",
         "  process.exit(0);",
         "}",
+        "if (process.env.MOCK_AGY_TRACE_FILE) {",
+        "  fs.appendFileSync(process.env.MOCK_AGY_TRACE_FILE, JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME, internal: process.env.AI_PERMISSION_GUARD_INTERNAL }) + '\\n');",
+        "}",
         "if (args.includes('--input-format') && args.includes('stream-json')) {",
         "  process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'mock-conv', init: {} }) + '\\n');",
         "  let buf = '';",
@@ -515,6 +519,7 @@ async function runTests() {
     );
 
     const dAgy = path.join(tmpDir, "agy");
+    const agyColdTrace = path.join(tmpDir, "agy-cold-trace.jsonl");
     writeConfig(dAgy, {
       enabled: true,
       provider: "antigravity",
@@ -525,10 +530,37 @@ async function runTests() {
     });
     const rAgyLow = await runHook(
       { toolCall: { name: "run_command", args: { CommandLine: "npm test" } }, cwd: tmpDir },
-      { PLUGIN_DATA: dAgy }
+      { PLUGIN_DATA: dAgy, MOCK_AGY_TRACE_FILE: agyColdTrace }
     );
     assert.equal(rAgyLow.json.decision, "allow");
     assert.deepEqual(rAgyLow.json.permissionOverrides, ["command(npm test)"]);
+    const coldIsoHome = path.join(dAgy, "agy-isolated-home");
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(coldIsoHome, ".gemini", "config", "mcp_config.json"), "utf8")),
+      { mcpServers: {} }
+    );
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(coldIsoHome, ".gemini", "config", "hooks.json"), "utf8")),
+      { hooks: {} }
+    );
+    assert.equal(
+      fs.readdirSync(path.join(coldIsoHome, ".gemini", "config", "plugins")).length,
+      0
+    );
+    const coldAgentMd = fs.readFileSync(
+      path.join(coldIsoHome, ".gemini", "config", "agents", "permission-reviewer.md"),
+      "utf8"
+    );
+    assert.ok(coldAgentMd.includes("excludeDefaultComponents: true"));
+    assert.ok(coldAgentMd.includes("tools: []"));
+    const coldTrace = fs.readFileSync(agyColdTrace, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.ok(coldTrace.length >= 1, "mock-agy cold trace must be recorded");
+    const agentFlagIdx = coldTrace[0].args.indexOf("--agent");
+    assert.ok(agentFlagIdx >= 0, "cold agy must pass --agent");
+    assert.equal(coldTrace[0].args[agentFlagIdx + 1], "permission-reviewer");
+    assert.equal(coldTrace[0].home, coldIsoHome);
+    assert.equal(coldTrace[0].cwd, coldIsoHome);
+    assert.equal(coldTrace[0].internal, "1");
     passed.push("Antigravity built-in model low-risk auto_approve");
 
     const rAgyHigh = await runHook(
@@ -864,6 +896,7 @@ async function runTests() {
 
     // 12. Persistent warm agy worker + low-risk cache hit + high-risk never cached
     const dWarm = path.join(tmpDir, "warm");
+    const agyWarmTrace = path.join(tmpDir, "agy-warm-trace.jsonl");
     writeConfig(dWarm, {
       enabled: true,
       provider: "antigravity",
@@ -884,7 +917,7 @@ async function runTests() {
         cacheTtlSeconds: 600,
       },
     });
-    const warmClient = new McpStdioClient(dWarm);
+    const warmClient = new McpStdioClient(dWarm, { MOCK_AGY_TRACE_FILE: agyWarmTrace });
     try {
       await warmClient.request("initialize", {
         protocolVersion: "2024-11-05",
@@ -956,7 +989,38 @@ async function runTests() {
         arguments: {},
       });
       assert.equal(restartRes.structuredContent.workerStatus.state, "ready");
-      passed.push("persistent warm agy worker, 0600 socket, low-risk cache hit & high-risk non-cached");
+
+      const warmIsoHome = path.join(dWarm, "agy-isolated-home");
+      assert.deepEqual(
+        JSON.parse(fs.readFileSync(path.join(warmIsoHome, ".gemini", "config", "mcp_config.json"), "utf8")),
+        { mcpServers: {} }
+      );
+      assert.deepEqual(
+        JSON.parse(fs.readFileSync(path.join(warmIsoHome, ".gemini", "config", "hooks.json"), "utf8")),
+        { hooks: {} }
+      );
+      assert.equal(
+        fs.readdirSync(path.join(warmIsoHome, ".gemini", "config", "plugins")).length,
+        0
+      );
+      const warmAgentMd = fs.readFileSync(
+        path.join(warmIsoHome, ".gemini", "config", "agents", "permission-reviewer.md"),
+        "utf8"
+      );
+      assert.ok(warmAgentMd.includes("excludeDefaultComponents: true"));
+      assert.ok(warmAgentMd.includes("tools: []"));
+      const warmTrace = fs.readFileSync(agyWarmTrace, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      assert.ok(warmTrace.length >= 1, "mock-agy warm trace must be recorded");
+      for (const entry of warmTrace) {
+        const idx = entry.args.indexOf("--agent");
+        assert.ok(idx >= 0, "warm agy must pass --agent");
+        assert.equal(entry.args[idx + 1], "permission-reviewer");
+        assert.equal(entry.home, warmIsoHome);
+        assert.equal(entry.cwd, warmIsoHome);
+        assert.equal(entry.internal, "1");
+      }
+
+      passed.push("persistent warm agy worker, 0600 socket, isolated no-MCP/no-plugin runtime, low-risk cache hit & high-risk non-cached");
     } finally {
       warmClient.close();
     }

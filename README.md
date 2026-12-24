@@ -37,10 +37,11 @@ Antigravity 原生插件：在 `PreToolUse` 阶段拦截工具调用并交由自
 4. **自定义安全正则 (`extraSafePatterns`)**：用户可按需补充高频安全命令（如 `^npm test$`、`^pytest(?:\s|$)`）。
 
 ### 5. 两层性能加速
-1. **常驻 `agy` 评审进程**：
-   * 由插件的常驻 MCP Server 托管 `agy --input-format stream-json --output-format stream-json --model <id> --disable-slash-commands` 子进程，通过私有 Unix Socket（`$PLUGIN_DATA/agy-worker.sock`，权限 `0600`）与 `PreToolUse` Hook 通信。
-   * 支持启动/保存后后台预热、首轮发送完整策略后续复用 Prompt Cache（实测 `gemini-4-hydrogen-low` 从冷启动 ~15–22s 降至热态 ~5.6s）、FIFO 串行队列、按轮数自动轮换（默认 15 轮，可配 `5–50`）与 10 分钟空闲自动回收。
-   * Socket 不可用时无缝回退冷启动 `agy -p`。
+1. **常驻且隔离的 `agy` 评审进程（零 MCP / 零插件启动）**：
+   * 由插件的常驻 MCP Server 托管 `agy --agent permission-reviewer --input-format stream-json --output-format stream-json --model <id> --disable-slash-commands` 子进程，通过私有 Unix Socket（`$PLUGIN_DATA/agy-worker.sock`，权限 `0600`）与 `PreToolUse` Hook 通信。
+   * **隔离运行时（`$PLUGIN_DATA/agy-isolated-home`）**：由于 `agy` 目前无原生 `--no-mcp` / `--no-plugins` 参数，启动常驻 Worker 或冷启动回退 `agy -p` 时会自动准备隔离的 `HOME` 与 `cwd`，写入空的 `.gemini/config/mcp_config.json`、`.gemini/config/hooks.json`、空 `plugins/` 目录以及极简无工具自定义 Agent（`permission-reviewer.md`，`excludeDefaultComponents: true`、`tools: []`），仅软链真实 `~/.gemini/{antigravity,antigravity-cli,antigravity-unified-session}` 以保留登录态（macOS 同步软链 `Library`，Linux 保留 `XDG_*`）。不启动任何外部 MCP Server 或插件，也不再递归拉起自身；输入 Token 从 ~20,104 大幅降至 ~446（下降约 97.8%）。
+   * 支持启动/保存后后台预热、首轮发送完整策略后续复用 Prompt Cache、FIFO 串行队列、按轮数自动轮换（默认 15 轮，可配 `5–50`）与 10 分钟空闲自动回收。
+   * Socket 不可用时无缝回退隔离冷启动 `agy -p`。
 2. **低风险结果本地缓存**：
    * **仅缓存 `low` 风险判定结果**（`medium` / `high` 与异常结果绝不缓存），以 `provider + model + customInstructions + toolName + cwd + args` 的 SHA-256 为键存入 `$PLUGIN_DATA/review-cache.json`（权限 `0600`，默认 TTL `600s`，上限 `200` 条）。
    * 重复低风险调用毫秒级命中（`source: "cache_hit"`）。

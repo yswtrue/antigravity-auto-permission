@@ -71,6 +71,9 @@ function resolveAgyBin(cfg) {
 }
 
 function maybePrewarmWorker(workerManager, cfg) {
+  if (process.env.AI_PERMISSION_GUARD_INTERNAL === "1") {
+    return;
+  }
   if (
     cfg?.enabled &&
     cfg?.provider === "antigravity" &&
@@ -211,6 +214,7 @@ async function main() {
   const pluginRoot = path.resolve(getServerDir(), "..");
   const initialConfig = loadConfig(dataDir);
   const workerManager = new AgyWorkerManager({
+    dataDir,
     maxTurnsPerSession: initialConfig.performance?.maxTurnsPerSession || 15,
   });
   const sockServer = startWorkerSocketServer(dataDir, workerManager);
